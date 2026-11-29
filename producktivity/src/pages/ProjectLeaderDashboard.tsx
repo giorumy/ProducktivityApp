@@ -12,6 +12,7 @@ import {
   type Project,
   type ProjectTask,
 } from "../projects/api";
+import { getDeadlineCountdown } from "../projects/deadline";
 import "./ProjectLeaderDashboard.css";
 
 interface ProjectLeaderDashboardProps {
@@ -261,6 +262,7 @@ function ProjectCard({ project, onProjectUpdate, onError }: ProjectCardProps) {
   const taskProgress = project.tasks.length === 0
     ? 0
     : Math.round((completedTasks / project.tasks.length) * 100);
+  const deadlineCountdown = getDeadlineCountdown(project.due_date);
 
   return (
     <article className="projects__card" data-completed={project.completed}>
@@ -271,6 +273,9 @@ function ProjectCard({ project, onProjectUpdate, onError }: ProjectCardProps) {
             <time dateTime={project.start_date}>{project.start_date}</time>
             <span aria-hidden="true"> – </span>
             <time dateTime={project.due_date}>{project.due_date}</time>
+          </p>
+          <p className="projects__deadline-countdown" data-overdue={deadlineCountdown.overdue}>
+            {deadlineCountdown.label}
           </p>
         </div>
         <label className="projects__complete">

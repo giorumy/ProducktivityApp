@@ -265,6 +265,16 @@
   color: var(--muted);
 }
 
+.projects__deadline-countdown {
+  margin: 0.25rem 0 0;
+  color: var(--pond);
+  font-weight: 700;
+}
+
+.projects__deadline-countdown[data-overdue="true"] {
+  color: var(--danger);
+}
+
 .projects__complete {
   display: inline-flex;
   align-items: center;

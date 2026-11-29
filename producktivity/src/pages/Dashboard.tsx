@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createTask, deleteTask, listTasks, updateTask } from "../tasks/api";
 import { listProjects, updateProjectTask, type Project, type ProjectTask } from "../projects/api";
+import { getDeadlineCountdown } from "../projects/deadline";
 import type { UserRole } from "../auth/api";
 import ProjectLeaderDashboard from "./ProjectLeaderDashboard";
 import "./Dashboard.css";
@@ -201,6 +202,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
                 const projectPercent = project.tasks.length === 0
                   ? 0
                   : Math.round((projectCompletedCount / project.tasks.length) * 100);
+                const deadlineCountdown = getDeadlineCountdown(project.due_date);
                 return (
                   <li key={project.id} className="dash-project">
                     <div className="dash-project-head">
@@ -211,6 +213,9 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
                       Timeline: <time dateTime={project.start_date}>{project.start_date}</time>
                       {" – "}
                       <time dateTime={project.due_date}>{project.due_date}</time>
+                    </p>
+                    <p className="dash-deadline-countdown" data-overdue={deadlineCountdown.overdue}>
+                      {deadlineCountdown.label}
                     </p>
                     {project.description && <p>{project.description}</p>}
                     <div className="dash-progress-head">

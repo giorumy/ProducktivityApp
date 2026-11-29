@@ -403,6 +403,15 @@
   margin: 0;
 }
 
+.dash-deadline-countdown {
+  color: var(--pond);
+  font-weight: 700;
+}
+
+.dash-deadline-countdown[data-overdue="true"] {
+  color: var(--danger);
+}
+
 .dash-project-head {
   display: flex;
   align-items: baseline;
