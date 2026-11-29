@@ -74,6 +74,13 @@ export function addProjectMember(id: string, usernameOrEmail: string): Promise<P
   });
 }
 
+export function removeProjectMember(id: string, memberId: string): Promise<Project> {
+  return request<Project>(
+    `/api/projects/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}`,
+    { method: "DELETE" },
+  );
+}
+
 export function createProjectTask(projectId: string, title: string): Promise<ProjectTask> {
   return request<ProjectTask>(`/api/projects/${encodeURIComponent(projectId)}/tasks`, {
     method: "POST",

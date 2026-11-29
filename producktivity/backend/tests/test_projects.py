@@ -105,6 +105,26 @@ def test_project_leader_can_add_member_and_member_can_complete_tasks(client):
     assert timeline_response.get_json()["start_date"] == "2026-01-15"
     assert timeline_response.get_json()["due_date"] == "2026-02-15"
 
+    remove_forbidden = client.delete(
+        f"/api/projects/{project['id']}/members/{member['user']['id']}",
+        headers=auth(member["token"]),
+    )
+    assert remove_forbidden.status_code == 403
+
+    remove_member = client.delete(
+        f"/api/projects/{project['id']}/members/{member['user']['id']}",
+        headers=auth(leader["token"]),
+    )
+    assert remove_member.status_code == 200
+    assert {item["username"] for item in remove_member.get_json()["members"]} == {"leader_user"}
+    assert client.get("/api/projects", headers=auth(member["token"])).get_json() == []
+
+    remove_owner = client.delete(
+        f"/api/projects/{project['id']}/members/{leader['user']['id']}",
+        headers=auth(leader["token"]),
+    )
+    assert remove_owner.status_code == 400
+
 
 def test_project_api_requires_auth_and_rejects_invalid_timeline(client):
     member = signup(client, "normal_user", "normal@example.com")

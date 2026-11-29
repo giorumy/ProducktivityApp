@@ -299,9 +299,39 @@
 }
 
 .projects__members li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   padding: 0.25rem 0.65rem;
   border-radius: 999px;
   background: var(--shallows);
+}
+
+.projects__member-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.projects__member-remove:hover:not(:disabled) {
+  color: var(--danger);
+  background: rgba(179, 38, 30, 0.1);
+}
+
+.projects__member-remove:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 .projects__inline-form {

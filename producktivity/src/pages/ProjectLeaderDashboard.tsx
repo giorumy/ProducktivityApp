@@ -5,6 +5,7 @@ import {
   createProject,
   createProjectTask,
   listProjects,
+  removeProjectMember,
   updateProject,
   updateProjectTask,
   type NewProject,
@@ -174,6 +175,8 @@ interface ProjectCardProps {
 function ProjectCard({ project, onProjectUpdate, onError }: ProjectCardProps) {
   const [memberDraft, setMemberDraft] = useState("");
   const [memberError, setMemberError] = useState("");
+  const [memberRemovalError, setMemberRemovalError] = useState("");
+  const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [taskDraft, setTaskDraft] = useState("");
   const [startDate, setStartDate] = useState(project.start_date);
   const [dueDate, setDueDate] = useState(project.due_date);
@@ -192,6 +195,19 @@ function ProjectCard({ project, onProjectUpdate, onError }: ProjectCardProps) {
       setMemberDraft("");
     } catch (err) {
       setMemberError(err instanceof Error ? err.message : "Unable to add this member.");
+    }
+  }
+
+  async function removeMember(memberId: string) {
+    setMemberRemovalError("");
+    setRemovingMemberId(memberId);
+    try {
+      const updated = await removeProjectMember(project.id, memberId);
+      onProjectUpdate(project.id, (current) => ({ ...current, members: updated.members }));
+    } catch (err) {
+      setMemberRemovalError(err instanceof Error ? err.message : "Unable to remove this member.");
+    } finally {
+      setRemovingMemberId(null);
     }
   }
 
@@ -298,8 +314,25 @@ function ProjectCard({ project, onProjectUpdate, onError }: ProjectCardProps) {
       <div className="projects__members">
         <h4>Members ({project.members.length})</h4>
         <ul>
-          {project.members.map((member) => <li key={member.id}>{member.username}</li>)}
+          {project.members.map((member) => (
+            <li key={member.id}>
+              {member.username}
+              {member.id !== project.owner_id && (
+                <button
+                  type="button"
+                  className="projects__member-remove"
+                  aria-label={`Remove ${member.username} from project`}
+                  title={`Remove ${member.username}`}
+                  disabled={Boolean(removingMemberId)}
+                  onClick={() => void removeMember(member.id)}
+                >
+                  x
+                </button>
+              )}
+            </li>
+          ))}
         </ul>
+        {memberRemovalError && <p className="projects__error" role="alert">{memberRemovalError}</p>}
         <form className="projects__inline-form" onSubmit={submitMember}>
           <label className="projects__sr" htmlFor={`member-${project.id}`}>Member username or email</label>
           <input

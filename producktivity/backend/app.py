@@ -227,6 +227,32 @@ def create_app(database=None):
         project["member_ids"] = list(set(project.get("member_ids", []) + [str(member["_id"])]))
         return serialize_project(project)
 
+    @app.delete("/api/projects/<project_id>/members/<member_id>")
+    def remove_project_member(project_id, member_id):
+        user = authenticated_user()
+        if user is None:
+            return {"error": "Authentication required"}, 401
+        if user.get("role", "member") != "project_leader":
+            return {"error": "Only project leaders can remove members"}, 403
+
+        project = accessible_project(project_id, user)
+        if project is None or project["owner_id"] != str(user["_id"]):
+            return {"error": "Project not found"}, 404
+        if member_id == project["owner_id"]:
+            return {"error": "Project leaders cannot remove themselves from the project"}, 400
+
+        result = database.projects.update_one(
+            {"_id": project["_id"], "member_ids": member_id},
+            {"$pull": {"member_ids": member_id}},
+        )
+        if result.modified_count == 0:
+            return {"error": "Project member not found"}, 404
+        project["member_ids"] = [
+            existing_id for existing_id in project.get("member_ids", [])
+            if existing_id != member_id
+        ]
+        return serialize_project(project)
+
     @app.post("/api/projects/<project_id>/tasks")
     def create_project_task(project_id):
         user = authenticated_user()
