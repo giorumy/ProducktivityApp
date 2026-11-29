@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
 import { createTask, deleteTask, listTasks, updateTask } from "../tasks/api";
 import { listProjects, updateProjectTask, type Project, type ProjectTask } from "../projects/api";
 import { getDeadlineCountdown } from "../projects/deadline";
@@ -25,6 +25,8 @@ interface RemovedTask {
   index: number;
 }
 
+type DashboardTab = "tasks" | "projects";
+
 const APP_NAME = "Producktivity";
 const POINTS_PER_GOAL = 10; //temporary point value; replace with backend values
 const UNDO_WINDOW_MS = 5000;
@@ -37,6 +39,7 @@ export default function Dashboard({ onSignOut, username, role = "member", initia
 }
 
 function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<DashboardProps, "role">) {
+  const [activeTab, setActiveTab] = useState<DashboardTab>("tasks");
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectError, setProjectError] = useState("");
@@ -45,6 +48,8 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const undoTimer = useRef<number | undefined>(undefined);
+  const tasksTabRef = useRef<HTMLButtonElement>(null);
+  const projectsTabRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -69,6 +74,25 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
   const completedCount = tasks.filter((g) => g.completed).length;
   const percent = tasks.length === 0 ? 0 : Math.round((completedCount / tasks.length) * 100);
   const points = completedCount * POINTS_PER_GOAL;
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    let nextTab: DashboardTab;
+    if (event.key === "Home") {
+      nextTab = "tasks";
+    } else if (event.key === "End") {
+      nextTab = "projects";
+    } else if (
+      event.key === "ArrowRight" || event.key === "ArrowLeft"
+      || event.key === "ArrowDown" || event.key === "ArrowUp"
+    ) {
+      nextTab = activeTab === "tasks" ? "projects" : "tasks";
+    } else {
+      return;
+    }
+    event.preventDefault();
+    setActiveTab(nextTab);
+    (nextTab === "tasks" ? tasksTabRef : projectsTabRef).current?.focus();
+  }
 
   //connect backend calls with task handlers
 
@@ -166,32 +190,63 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
       <aside className="dash-sidebar" aria-label="Sidebar">
         <p className="dash-brand">{APP_NAME}</p>
         {username && <p className="dash-user">{username}</p>}
-        <nav className="dash-nav" aria-label="Main">
-          <a className="dash-nav-item" href="#goals" aria-current="page">
-            Tasks
-          </a>
+        <nav className="dash-nav" role="tablist" aria-label="Dashboard sections" aria-orientation="vertical">
+          <button
+            ref={tasksTabRef}
+            id="tab-my-tasks"
+            type="button"
+            role="tab"
+            className="dash-nav-item"
+            aria-selected={activeTab === "tasks"}
+            aria-controls="my-tasks"
+            tabIndex={activeTab === "tasks" ? 0 : -1}
+            onClick={() => setActiveTab("tasks")}
+            onKeyDown={handleTabKeyDown}
+          >
+            My Tasks
+          </button>
+          <button
+            ref={projectsTabRef}
+            id="tab-my-projects"
+            type="button"
+            role="tab"
+            className="dash-nav-item"
+            aria-selected={activeTab === "projects"}
+            aria-controls="my-projects"
+            tabIndex={activeTab === "projects" ? 0 : -1}
+            onClick={() => setActiveTab("projects")}
+            onKeyDown={handleTabKeyDown}
+          >
+            My Projects
+          </button>
         </nav>
         <button type="button" className="dash-btn dash-btn-quiet dash-signout" onClick={onSignOut}>
           Sign out
         </button>
       </aside>
 
-      <main className="dash-main" id="tasks">
+      <main className="dash-main">
         <header className="dash-header">
-          <h1 className="dash-title">Dashboard</h1>
-          <p className="dash-points" aria-label={`${points} points earned`}>
-            <strong>{points}</strong> points
-          </p>
+          <h1 className="dash-title">{activeTab === "tasks" ? "My Tasks" : "My Projects"}</h1>
+          {activeTab === "tasks" && (
+            <p className="dash-points" aria-label={`${points} points earned`}>
+              <strong>{points}</strong> points
+            </p>
+          )}
         </header>
 
-        {/* duck companion placeholder*/}
-        <section className="dash-stage" aria-label="Pet companion" data-slot="pet-companion" />
+        {activeTab === "tasks" && (
+          <section className="dash-stage" aria-label="Pet companion" data-slot="pet-companion" />
+        )}
 
-        <section className="dash-panel" aria-labelledby="shared-projects-heading">
-          <div className="dash-progress-head">
-            <h2 id="shared-projects-heading" className="dash-heading dash-projects-heading">My Projects</h2>
-            <p className="dash-muted">{projects.length} shared</p>
-          </div>
+        <section
+          className="dash-panel"
+          id="my-projects"
+          role="tabpanel"
+          aria-labelledby="tab-my-projects"
+          tabIndex={0}
+          hidden={activeTab !== "projects"}
+        >
           {projectError && <p className="dash-error" role="alert">{projectError}</p>}
           {projects.length === 0 ? (
             <p className="dash-empty">No projects have been shared with you yet.</p>
@@ -203,10 +258,16 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
                   ? 0
                   : Math.round((projectCompletedCount / project.tasks.length) * 100);
                 const deadlineCountdown = getDeadlineCountdown(project.due_date);
+                const groupLeader = project.members.find((member) => member.id === project.owner_id);
                 return (
                   <li key={project.id} className="dash-project">
                     <div className="dash-project-head">
-                      <h3>{project.title}</h3>
+                      <div>
+                        <h3>{project.title}</h3>
+                        {groupLeader && (
+                          <p className="dash-project-leader">Group leader: {groupLeader.username}</p>
+                        )}
+                      </div>
                       <span>{project.completed ? "Completed" : "In progress"}</span>
                     </div>
                     <p className="dash-muted">
@@ -259,9 +320,16 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
           )}
         </section>
 
-        <section className="dash-panel" aria-labelledby="progress-heading">
+        <section
+          className="dash-panel"
+          id="my-tasks"
+          role="tabpanel"
+          aria-labelledby="tab-my-tasks"
+          tabIndex={0}
+          hidden={activeTab !== "tasks"}
+        >
           <div className="dash-progress-head">
-            <h2 id="progress-heading" className="dash-heading">Progress</h2>
+            <h2 className="dash-heading">My Tasks</h2>
             <p className="dash-muted">
               {completedCount} of {tasks.length} complete
             </p>
