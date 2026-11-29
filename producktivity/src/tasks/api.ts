@@ -1,3 +1,5 @@
+import { getSession } from "../auth/api";
+
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:5001";
 
 export interface Task {
@@ -7,7 +9,14 @@ export interface Task {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, options);
+  const session = getSession();
+  if (!session) throw new Error("Please sign in again to manage your tasks.");
+
+  const headers = new Headers(options?.headers);
+  headers.set("Authorization", `Bearer ${session.token}`);
+  if (options?.body) headers.set("Content-Type", "application/json");
+
+  const response = await fetch(`${API_URL}${path}`, { ...options, headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data.error ?? "Something went wrong.");
@@ -28,7 +37,7 @@ export function createTask(title: string, completed = false): Promise<Task> {
 }
 
 export function updateTask(id: string, fields: Partial<Pick<Task, "title" | "completed">>): Promise<Task> {
-  return request<Task>(`/tasks/${id}`, {
+  return request<Task>(`/tasks/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(fields),
@@ -36,5 +45,5 @@ export function updateTask(id: string, fields: Partial<Pick<Task, "title" | "com
 }
 
 export function deleteTask(id: string): Promise<void> {
-  return request<void>(`/tasks/${id}`, { method: "DELETE" });
+  return request<void>(`/tasks/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

@@ -28,6 +28,7 @@ def create_app(database=None):
     database.users.create_index("email", unique=True)
     database.projects.create_index("owner_id")
     database.projects.create_index("member_ids")
+    database.tasks.create_index("owner_id")
     # One friendship (or pending request) per pair of users
     database.friendships.create_index("pair", unique=True)
     database.friendships.create_index("requester_id")
@@ -379,6 +380,9 @@ def create_app(database=None):
 
     @app.post("/tasks")
     def create_task():
+        user = authenticated_user()
+        if user is None:
+            return {"error": "Authentication required"}, 401
         data = request.get_json(silent=True) or {}
         if not data.get("title"):
             return {"error": "title is required"}, 400
@@ -388,14 +392,21 @@ def create_app(database=None):
         completed = data.get("completed", False)
         if not isinstance(completed, bool):
             return {"error": "completed must be a boolean"}, 400
-        result = database.tasks.insert_one({"title": title, "completed": completed})
+        result = database.tasks.insert_one({
+            "title": title,
+            "completed": completed,
+            "owner_id": str(user["_id"]),
+        })
         return {"id": str(result.inserted_id), "title": title, "completed": completed}, 201
 
     @app.get("/tasks")
     def list_tasks():
+        user = authenticated_user()
+        if user is None:
+            return {"error": "Authentication required"}, 401
         tasks = [
             {"id": str(t["_id"]), "title": t["title"], "completed": t["completed"]}
-            for t in database.tasks.find()
+            for t in database.tasks.find({"owner_id": str(user["_id"])})
         ]
         return jsonify(tasks)
 
@@ -406,6 +417,9 @@ def create_app(database=None):
             return None
 
     def update_task(task_id):
+        user = authenticated_user()
+        if user is None:
+            return {"error": "Authentication required"}, 401
         data = request.get_json(silent=True) or {}
         update = {}
 
@@ -428,7 +442,7 @@ def create_app(database=None):
             return {"error": "task not found"}, 404
 
         result = database.tasks.find_one_and_update(
-            {"_id": object_id},
+            {"_id": object_id, "owner_id": str(user["_id"])},
             {"$set": update},
             return_document=ReturnDocument.AFTER,
         )
@@ -443,10 +457,16 @@ def create_app(database=None):
 
     @app.delete("/tasks/<task_id>")
     def delete_task(task_id):
+        user = authenticated_user()
+        if user is None:
+            return {"error": "Authentication required"}, 401
         object_id = task_object_id(task_id)
         if object_id is None:
             return {"error": "task not found"}, 404
-        result = database.tasks.delete_one({"_id": object_id})
+        result = database.tasks.delete_one({
+            "_id": object_id,
+            "owner_id": str(user["_id"]),
+        })
         if result.deleted_count == 0:
             return {"error": "task not found"}, 404
         return {"status": "deleted"}
