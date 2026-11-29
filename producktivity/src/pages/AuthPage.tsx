@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, login, saveSession, signup, type AuthResponse } from "../auth/api";
+import { ApiError, login, saveSession, signup, type AuthResponse, type UserRole } from "../auth/api";
 import { hasErrors, validateLogin, validateSignup, type FieldErrors, type FieldName } from "../auth/validation";
 import "./AuthPage.css";
 
@@ -17,6 +17,7 @@ export default function AuthPage({ onAuthenticated }: AuthPageProps) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [role, setRole] = useState<UserRole>("member");
 
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState("");
@@ -53,7 +54,7 @@ export default function AuthPage({ onAuthenticated }: AuthPageProps) {
     setLoading(true);
     try {
       const session = isSignup
-        ? await signup(username.trim(), email.trim(), password)
+        ? await signup(username.trim(), email.trim(), password, role)
         : await login(email.trim(), password);
       saveSession(session);
       onAuthenticated(session);
@@ -131,6 +132,29 @@ export default function AuthPage({ onAuthenticated }: AuthPageProps) {
               autoComplete="username"
               hint="3–20 letters, numbers, or underscores"
             />
+          )}
+
+          {isSignup && (
+            <div className="auth__field">
+              <label className="auth__label" htmlFor="account-type">
+                Account type
+              </label>
+              <select
+                id="account-type"
+                className="auth__input"
+                value={role}
+                aria-invalid={!!errors.role}
+                aria-describedby={errors.role ? "account-type-error" : undefined}
+                onChange={(e) => {
+                  setRole(e.target.value === "project_leader" ? "project_leader" : "member");
+                  setErrors((previous) => ({ ...previous, role: undefined }));
+                }}
+              >
+                <option value="member">Member</option>
+                <option value="project_leader">Project Leader</option>
+              </select>
+              {errors.role && <p id="account-type-error" className="auth__error">{errors.role}</p>}
+            </div>
           )}
 
           <Field

@@ -11,16 +11,16 @@ function App() {
     return <AuthPage onAuthenticated={setSession} />;
   }
 
-  // Placeholder until the dashboard exists
   return (
     <Dashboard
       username={session.user.username}
+      role={session.user.role}
       onSignOut={() => {
         clearSession();
         setSession(null);
       }}
     />
-    );
+  );
 }
 
 export default App;

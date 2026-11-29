@@ -160,6 +160,14 @@
   letter-spacing: -0.01em;
 }
 
+.dash-projects-heading {
+  width: fit-content;
+  padding: 0.3rem 0.65rem;
+  border-radius: var(--radius-control);
+  color: #fff;
+  background: #000;
+}
+
 .dash-muted {
   margin: 0;
   color: var(--muted);
@@ -359,6 +367,91 @@
   margin: 0;
   padding: 1rem 0;
   color: var(--muted);
+}
+
+.dash-error {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--danger);
+  border-radius: 4px;
+  color: var(--danger);
+  background: #fbeceb;
+}
+
+.dash-project-list,
+.dash-project-tasks {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-project {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.dash-project:first-child {
+  border-top: 0;
+}
+
+.dash-project > p {
+  margin: 0;
+}
+
+.dash-project-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.dash-project-head h3 {
+  margin: 0;
+  font-family: "Fredoka", sans-serif;
+  font-size: 1.15rem;
+}
+
+.dash-project-head span {
+  color: var(--pond);
+  font-weight: 700;
+}
+
+.dash-deadline {
+  margin: 0;
+  color: var(--pond);
+  font-weight: 700;
+}
+
+.dash-project-tasks li {
+  padding: 0.35rem 0;
+}
+
+.dash-project-task-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.dash-project-task-row .dash-check {
+  flex: 1;
+}
+
+.dash-project-completer {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: right;
+}
+
+.dash-project-tasks li[data-done="true"] .dash-item-title {
+  color: var(--muted);
+  text-decoration: line-through;
 }
 
 .dash-toast {

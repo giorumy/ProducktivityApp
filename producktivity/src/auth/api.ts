@@ -1,11 +1,6 @@
 // Talks to the Flask backend for signup and login.
-//
-// USE_MOCK = true fakes the backend so the forms can be tested before
-// Omar's endpoints exist. Switch it to false once these work:
-//   POST /api/auth/signup  { username, email, password } -> { token, user }
-//   POST /api/auth/login   { email, password }           -> { token, user }
-// Errors should come back as { "error": "message", "field": "username" | "email" }
-// with status 401 (wrong login) or 409 (username/email already taken).
+// Signup accepts an optional role ("member" or "project_leader") and
+// the returned user includes the server-verified role.
 
 export const USE_MOCK = false;
 
@@ -15,7 +10,10 @@ export interface User {
   id: string;
   username: string;
   email: string;
+  role: UserRole;
 }
+
+export type UserRole = "member" | "project_leader";
 
 export interface AuthResponse {
   token: string;
@@ -24,9 +22,9 @@ export interface AuthResponse {
 
 export class ApiError extends Error {
   status: number;
-  field?: "username" | "email";
+  field?: "username" | "email" | "role";
 
-  constructor(message: string, status: number, field?: "username" | "email") {
+  constructor(message: string, status: number, field?: "username" | "email" | "role") {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -73,15 +71,18 @@ async function mockLogin(email: string, password: string): Promise<AuthResponse>
   if (password !== "password123") {
     throw new ApiError("Email or password is incorrect.", 401);
   }
-  return { token: "mock-token", user: { id: "1", username: email.split("@")[0], email } };
+  return {
+    token: "mock-token",
+    user: { id: "1", username: email.split("@")[0], email, role: "member" },
+  };
 }
 
-async function mockSignup(username: string, email: string): Promise<AuthResponse> {
+async function mockSignup(username: string, email: string, role: UserRole): Promise<AuthResponse> {
   await wait(600);
   if (username.toLowerCase() === "taken") {
     throw new ApiError("That username is already taken.", 409, "username");
   }
-  return { token: "mock-token", user: { id: "1", username, email } };
+  return { token: "mock-token", user: { id: "1", username, email, role } };
 }
 
 // ---------- What the pages use ----------
@@ -90,10 +91,10 @@ export function login(email: string, password: string): Promise<AuthResponse> {
   return USE_MOCK ? mockLogin(email, password) : post("/api/auth/login", { email, password });
 }
 
-export function signup(username: string, email: string, password: string): Promise<AuthResponse> {
+export function signup(username: string, email: string, password: string, role: UserRole): Promise<AuthResponse> {
   return USE_MOCK
-    ? mockSignup(username, email)
-    : post("/api/auth/signup", { username, email, password });
+    ? mockSignup(username, email, role)
+    : post("/api/auth/signup", { username, email, password, role });
 }
 
 const TOKEN_KEY = "producktivity.token";
@@ -109,7 +110,8 @@ export function getSession(): AuthResponse | null {
   const user = localStorage.getItem(USER_KEY);
   if (!token || !user) return null;
   try {
-    return { token, user: JSON.parse(user) as User };
+    const storedUser = JSON.parse(user) as User;
+    return { token, user: { ...storedUser, role: storedUser.role ?? "member" } };
   } catch {
     return null;
   }

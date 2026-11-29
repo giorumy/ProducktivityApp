@@ -1,0 +1,413 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import {
+  addProjectMember,
+  createProject,
+  createProjectTask,
+  getProjectPoints,
+  listProjects,
+  removeProjectMember,
+  updateProject,
+  updateProjectTask,
+  type NewProject,
+  type Project,
+  type ProjectTask,
+} from "../projects/api";
+import { deadlineCountdown } from "../projects/deadline";
+import "./ProjectLeaderDashboard.css";
+
+interface ProjectLeaderDashboardProps {
+  onSignOut: () => void;
+  username?: string;
+}
+
+const EMPTY_PROJECT: NewProject = {
+  title: "",
+  description: "",
+  start_date: "",
+  due_date: "",
+};
+
+export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectLeaderDashboardProps) {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectPoints, setProjectPoints] = useState(0);
+  const [draft, setDraft] = useState(EMPTY_PROJECT);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    listProjects()
+      .then((loadedProjects) => {
+        if (active) setProjects(loadedProjects);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : "Unable to load your projects.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    getProjectPoints()
+      .then(({ project_points }) => {
+        if (active) setProjectPoints(project_points);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : "Unable to load project points.");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function submitProject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    try {
+      const project = await createProject(draft);
+      setProjects((current) => [...current, project]);
+      setDraft(EMPTY_PROJECT);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to create the project.");
+    }
+  }
+
+  function updateProjectState(projectId: string, update: (project: Project) => Project) {
+    setError("");
+    setProjects((current) => current.map((project) => project.id === projectId ? update(project) : project));
+  }
+
+  function showError(err: unknown) {
+    setError(err instanceof Error ? err.message : "Unable to update the project.");
+  }
+
+  return (
+    <div className="projects">
+      <aside className="projects__sidebar" aria-label="Sidebar">
+        <p className="projects__brand">Producktivity</p>
+        {username && <p className="projects__user">{username}</p>}
+        <nav className="projects__nav" aria-label="Main">
+          <a className="projects__nav-item" href="#my-projects" aria-current="page">
+            My Projects
+          </a>
+        </nav>
+        <button type="button" className="projects__button projects__button--quiet projects__signout" onClick={onSignOut}>
+          Sign out
+        </button>
+      </aside>
+
+      <main className="projects__main" id="my-projects">
+        <header className="projects__header">
+          <div>
+            <p className="projects__eyebrow">Project leader</p>
+            <h1 className="projects__title">My Projects</h1>
+          </div>
+          <p className="projects__points">
+            <strong>{projectPoints}</strong> project points
+          </p>
+        </header>
+
+        {error && <p className="projects__error" role="alert">{error}</p>}
+
+        <section className="projects__panel" aria-labelledby="create-project-heading">
+          <h2 id="create-project-heading" className="projects__heading">Create a project</h2>
+          <form className="projects__form" onSubmit={submitProject}>
+            <label>
+              <span>Project name</span>
+              <input
+                required
+                maxLength={120}
+                value={draft.title}
+                onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))}
+              />
+            </label>
+            <label>
+              <span>Description</span>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={draft.description}
+                onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))}
+              />
+            </label>
+            <div className="projects__date-fields">
+              <label>
+                <span>Start date</span>
+                <input
+                  type="date"
+                  required
+                  value={draft.start_date}
+                  max={draft.due_date || undefined}
+                  onChange={(event) => setDraft((current) => ({ ...current, start_date: event.target.value }))}
+                />
+              </label>
+              <label>
+                <span>Due date</span>
+                <input
+                  type="date"
+                  required
+                  value={draft.due_date}
+                  min={draft.start_date || undefined}
+                  onChange={(event) => setDraft((current) => ({ ...current, due_date: event.target.value }))}
+                />
+              </label>
+            </div>
+            <button type="submit" className="projects__button projects__button--primary">
+              Create project
+            </button>
+          </form>
+        </section>
+
+        <section className="projects__list" aria-labelledby="project-list-heading">
+          <h2 id="project-list-heading" className="projects__heading">Your projects</h2>
+          {loading ? (
+            <p className="projects__muted">Loading projects…</p>
+          ) : projects.length === 0 ? (
+            <p className="projects__muted">Your projects will appear here.</p>
+          ) : (
+            projects.map((project) => (
+              <ProjectCard
+                key={project.id}
+                project={project}
+                onProjectUpdate={updateProjectState}
+                onPointsUpdate={setProjectPoints}
+                onError={showError}
+              />
+            ))
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}
+
+interface ProjectCardProps {
+  project: Project;
+  onProjectUpdate: (projectId: string, update: (project: Project) => Project) => void;
+  onPointsUpdate: (points: number) => void;
+  onError: (error: unknown) => void;
+}
+
+function ProjectCard({ project, onProjectUpdate, onPointsUpdate, onError }: ProjectCardProps) {
+  const [memberDraft, setMemberDraft] = useState("");
+  const [memberError, setMemberError] = useState("");
+  const [taskDraft, setTaskDraft] = useState("");
+  const [startDate, setStartDate] = useState(project.start_date);
+  const [dueDate, setDueDate] = useState(project.due_date);
+
+  useEffect(() => {
+    setStartDate(project.start_date);
+    setDueDate(project.due_date);
+  }, [project.start_date, project.due_date]);
+
+  async function submitMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMemberError("");
+    try {
+      const updated = await addProjectMember(project.id, memberDraft);
+      onProjectUpdate(project.id, (current) => ({ ...current, members: updated.members }));
+      setMemberDraft("");
+    } catch (err) {
+      setMemberError(err instanceof Error ? err.message : "Unable to add this member.");
+    }
+  }
+
+  async function submitTask(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const task = await createProjectTask(project.id, taskDraft);
+      onProjectUpdate(project.id, (current) => ({
+        ...current,
+        completed: false,
+        tasks: [...current.tasks, task],
+      }));
+      setTaskDraft("");
+    } catch (err) {
+      onError(err);
+    }
+  }
+
+  async function removeMember(memberId: string) {
+    try {
+      const updated = await removeProjectMember(project.id, memberId);
+      onProjectUpdate(project.id, (current) => ({ ...current, members: updated.members }));
+    } catch (err) {
+      onError(err);
+    }
+  }
+
+  async function submitTimeline(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const updated = await updateProject(project.id, { start_date: startDate, due_date: dueDate });
+      onProjectUpdate(project.id, (current) => ({
+        ...current,
+        start_date: updated.start_date,
+        due_date: updated.due_date,
+      }));
+    } catch (err) {
+      onError(err);
+    }
+  }
+
+  async function toggleTask(task: ProjectTask, completed: boolean) {
+    try {
+      const update = await updateProjectTask(project.id, task.id, { completed });
+      onPointsUpdate(update.project_points);
+      onProjectUpdate(project.id, (current) => ({
+        ...current,
+        completed: update.project_completed,
+        tasks: current.tasks.map((item) => item.id === update.task.id ? update.task : item),
+      }));
+    } catch (err) {
+      onError(err);
+    }
+  }
+
+  const completedTasks = project.tasks.filter((task) => task.completed).length;
+  const taskProgress = project.tasks.length === 0
+    ? 0
+    : Math.round((completedTasks / project.tasks.length) * 100);
+  const countdown = deadlineCountdown(project.due_date, project.completed);
+
+  return (
+    <article className="projects__card" data-completed={project.completed}>
+      <div className="projects__card-header">
+        <div>
+          <h3 className="projects__card-title">{project.title}</h3>
+          <p className="projects__timeline">
+            <time dateTime={project.start_date}>{project.start_date}</time>
+            <span aria-hidden="true"> – </span>
+            <time dateTime={project.due_date}>{project.due_date}</time>
+          </p>
+        </div>
+        <span className="projects__complete" data-completed={project.completed}>
+          {project.completed ? "Completed" : "In progress"}
+        </span>
+      </div>
+      {countdown && <p className="projects__deadline">{countdown}</p>}
+      {project.description && <p className="projects__description">{project.description}</p>}
+      <form className="projects__timeline-form" onSubmit={submitTimeline}>
+        <label>
+          <span>Start date</span>
+          <input
+            type="date"
+            required
+            value={startDate}
+            max={dueDate}
+            onChange={(event) => setStartDate(event.target.value)}
+          />
+        </label>
+        <label>
+          <span>Due date</span>
+          <input
+            type="date"
+            required
+            value={dueDate}
+            min={startDate}
+            onChange={(event) => setDueDate(event.target.value)}
+          />
+        </label>
+        <button type="submit" className="projects__button" disabled={
+          startDate === project.start_date && dueDate === project.due_date
+        }>
+          Update timeline
+        </button>
+      </form>
+
+      <div className="projects__members">
+        <h4>Members ({project.members.length})</h4>
+        <ul>
+          {project.members.map((member) => (
+            <li key={member.id}>
+              <span>{member.username}</span>
+              {member.id !== project.owner_id && (
+                <button
+                  type="button"
+                  className="projects__member-remove"
+                  aria-label={`Remove ${member.username} from ${project.title}`}
+                  onClick={() => void removeMember(member.id)}
+                >
+                  Remove
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        <form className="projects__inline-form" onSubmit={submitMember}>
+          <label className="projects__sr" htmlFor={`member-${project.id}`}>Member username or email</label>
+          <input
+            id={`member-${project.id}`}
+            value={memberDraft}
+            placeholder="Username or email"
+            aria-invalid={Boolean(memberError)}
+            aria-describedby={memberError ? `member-error-${project.id}` : undefined}
+            onChange={(event) => {
+              setMemberDraft(event.target.value);
+              setMemberError("");
+            }}
+          />
+          <button type="submit" className="projects__button" disabled={!memberDraft.trim()}>
+            Add member
+          </button>
+        </form>
+        {memberError && (
+          <p id={`member-error-${project.id}`} className="projects__error" role="alert">
+            {memberError}
+          </p>
+        )}
+      </div>
+
+      <div className="projects__tasks">
+        <div className="projects__task-heading">
+          <h4>Tasks</h4>
+          <span>{completedTasks} of {project.tasks.length} complete</span>
+        </div>
+        <div
+          className="projects__progress"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={taskProgress}
+          aria-label={`${project.title} task completion`}
+        >
+          <div className="projects__progress-fill" style={{ transform: `scaleX(${taskProgress / 100})` }} />
+        </div>
+        {project.tasks.length === 0 ? (
+          <p className="projects__muted">No tasks yet.</p>
+        ) : (
+          <ul className="projects__task-list">
+            {project.tasks.map((task) => (
+              <li key={task.id} data-completed={task.completed}>
+                <label className="dash-check">
+                  <input
+                    type="checkbox"
+                    checked={task.completed}
+                    onChange={(event) => void toggleTask(task, event.target.checked)}
+                  />
+                  <span className="dash-check-box" aria-hidden="true" />
+                  <span className="dash-item-title">{task.title}</span>
+                </label>
+                {task.completed_by && (
+                  <span className="projects__task-completer">Completed by {task.completed_by}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <form className="projects__inline-form" onSubmit={submitTask}>
+          <label className="projects__sr" htmlFor={`task-${project.id}`}>New project task</label>
+          <input
+            id={`task-${project.id}`}
+            value={taskDraft}
+            maxLength={120}
+            placeholder="Add a task"
+            onChange={(event) => setTaskDraft(event.target.value)}
+          />
+          <button type="submit" className="projects__button" disabled={!taskDraft.trim()}>
+            Add task
+          </button>
+        </form>
+      </div>
+    </article>
+  );
+}
