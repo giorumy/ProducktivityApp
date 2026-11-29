@@ -5,6 +5,7 @@ import { listProjects, updateProjectTask, type Project, type ProjectTask } from 
 import { getDeadlineCountdown } from "../projects/deadline";
 import type { UserRole } from "../auth/api";
 import ProjectLeaderDashboard from "./ProjectLeaderDashboard";
+import FriendsPanel from "./FriendsPanel";
 import "./Dashboard.css";
 
 export interface Task {
@@ -25,7 +26,14 @@ interface RemovedTask {
   index: number;
 }
 
-type DashboardTab = "tasks" | "projects";
+type DashboardTab = "tasks" | "projects" | "friends";
+
+const TAB_ORDER: DashboardTab[] = ["tasks", "projects", "friends"];
+const TAB_TITLES: Record<DashboardTab, string> = {
+  tasks: "My Tasks",
+  projects: "My Projects",
+  friends: "Friends",
+};
 
 const APP_NAME = "Producktivity";
 const POINTS_PER_GOAL = 10; //temporary point value; replace with backend values
@@ -50,6 +58,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
   const undoTimer = useRef<number | undefined>(undefined);
   const tasksTabRef = useRef<HTMLButtonElement>(null);
   const projectsTabRef = useRef<HTMLButtonElement>(null);
+  const friendsTabRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -76,22 +85,23 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
   const points = completedCount * POINTS_PER_GOAL;
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    const index = TAB_ORDER.indexOf(activeTab);
     let nextTab: DashboardTab;
     if (event.key === "Home") {
-      nextTab = "tasks";
+      nextTab = TAB_ORDER[0];
     } else if (event.key === "End") {
-      nextTab = "projects";
-    } else if (
-      event.key === "ArrowRight" || event.key === "ArrowLeft"
-      || event.key === "ArrowDown" || event.key === "ArrowUp"
-    ) {
-      nextTab = activeTab === "tasks" ? "projects" : "tasks";
+      nextTab = TAB_ORDER[TAB_ORDER.length - 1];
+    } else if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextTab = TAB_ORDER[(index + 1) % TAB_ORDER.length];
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextTab = TAB_ORDER[(index - 1 + TAB_ORDER.length) % TAB_ORDER.length];
     } else {
       return;
     }
     event.preventDefault();
     setActiveTab(nextTab);
-    (nextTab === "tasks" ? tasksTabRef : projectsTabRef).current?.focus();
+    const refs = { tasks: tasksTabRef, projects: projectsTabRef, friends: friendsTabRef };
+    refs[nextTab].current?.focus();
   }
 
   //connect backend calls with task handlers
@@ -219,6 +229,20 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
           >
             My Projects
           </button>
+          <button
+            ref={friendsTabRef}
+            id="tab-friends"
+            type="button"
+            role="tab"
+            className="dash-nav-item"
+            aria-selected={activeTab === "friends"}
+            aria-controls="friends"
+            tabIndex={activeTab === "friends" ? 0 : -1}
+            onClick={() => setActiveTab("friends")}
+            onKeyDown={handleTabKeyDown}
+          >
+            Friends
+          </button>
         </nav>
         <button type="button" className="dash-btn dash-btn-quiet dash-signout" onClick={onSignOut}>
           Sign out
@@ -227,7 +251,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
 
       <main className="dash-main">
         <header className="dash-header">
-          <h1 className="dash-title">{activeTab === "tasks" ? "My Tasks" : "My Projects"}</h1>
+          <h1 className="dash-title">{TAB_TITLES[activeTab]}</h1>
           {activeTab === "tasks" && (
             <p className="dash-points" aria-label={`${points} points earned`}>
               <strong>{points}</strong> points
@@ -237,6 +261,12 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
 
         {activeTab === "tasks" && (
           <section className="dash-stage" aria-label="Pet companion" data-slot="pet-companion" />
+        )}
+
+        {activeTab === "friends" && (
+          <div id="friends" role="tabpanel" aria-labelledby="tab-friends">
+            <FriendsPanel />
+          </div>
         )}
 
         <section

@@ -10,6 +10,7 @@ from bson.errors import InvalidId
 from pymongo import ReturnDocument
 
 from auth import auth_bp
+from friends import friends_bp
 
 
 def create_app(database=None):
@@ -27,8 +28,14 @@ def create_app(database=None):
     database.users.create_index("email", unique=True)
     database.projects.create_index("owner_id")
     database.projects.create_index("member_ids")
+    # One friendship (or pending request) per pair of users
+    database.friendships.create_index("pair", unique=True)
+    database.friendships.create_index("requester_id")
+    database.friendships.create_index("recipient_id")
+    database.pets.create_index("owner_id")
 
     app.register_blueprint(auth_bp)
+    app.register_blueprint(friends_bp)
 
     def authenticated_user():
         authorization = request.headers.get("Authorization", "")
