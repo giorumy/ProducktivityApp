@@ -2,7 +2,7 @@
 // The backend should run its own checks too. These just catch mistakes
 // before anything is sent.
 
-export type FieldName = "username" | "email" | "password" | "confirmPassword";
+export type FieldName = "username" | "email" | "password" | "confirmPassword" | "role";
 export type FieldErrors = Partial<Record<FieldName, string>>;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

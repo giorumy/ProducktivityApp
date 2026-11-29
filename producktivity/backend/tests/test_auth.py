@@ -13,6 +13,7 @@ def test_signup_returns_token_and_user(client):
     body = res.get_json()
     assert body["user"]["username"] == "omar_s"
     assert body["user"]["email"] == "omar@ufl.edu"
+    assert body["user"]["role"] == "member"
     assert "password" not in str(body["user"])
     assert jwt.decode(body["token"], "test-secret-key-that-is-at-least-32-bytes", algorithms=["HS256"])["sub"] == body["user"]["id"]
 
@@ -47,6 +48,18 @@ def test_bad_username_is_rejected(client):
     res = signup(client, username="no spaces!")
     assert res.status_code == 400
     assert res.get_json()["field"] == "username"
+
+
+def test_signup_can_create_project_leader(client):
+    res = signup(client, role="project_leader")
+    assert res.status_code == 201
+    assert res.get_json()["user"]["role"] == "project_leader"
+
+
+def test_signup_rejects_unknown_role(client):
+    res = signup(client, role="admin")
+    assert res.status_code == 400
+    assert res.get_json()["field"] == "role"
 
 
 def test_login_with_correct_password(client):
