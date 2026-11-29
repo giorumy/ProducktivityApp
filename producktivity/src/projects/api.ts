@@ -6,14 +6,6 @@ export interface ProjectTask {
   id: string;
   title: string;
   completed: boolean;
-  completed_by: string | null;
-}
-
-export interface ProjectTaskUpdate {
-  task: ProjectTask;
-  project_completed: boolean;
-  points_awarded: number;
-  project_points: number;
 }
 
 export interface ProjectMember {
@@ -58,10 +50,6 @@ export function listProjects(): Promise<Project[]> {
   return request<Project[]>("/api/projects");
 }
 
-export function getProjectPoints(): Promise<{ project_points: number }> {
-  return request<{ project_points: number }>("/api/projects/points");
-}
-
 export function createProject(project: NewProject): Promise<Project> {
   return request<Project>("/api/projects", {
     method: "POST",
@@ -71,7 +59,7 @@ export function createProject(project: NewProject): Promise<Project> {
 
 export function updateProject(
   id: string,
-  fields: Partial<Pick<Project, "start_date" | "due_date">>,
+  fields: Partial<Pick<Project, "completed" | "start_date" | "due_date">>,
 ): Promise<Project> {
   return request<Project>(`/api/projects/${encodeURIComponent(id)}`, {
     method: "PATCH",
@@ -86,13 +74,6 @@ export function addProjectMember(id: string, usernameOrEmail: string): Promise<P
   });
 }
 
-export function removeProjectMember(projectId: string, memberId: string): Promise<Project> {
-  return request<Project>(
-    `/api/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(memberId)}`,
-    { method: "DELETE" },
-  );
-}
-
 export function createProjectTask(projectId: string, title: string): Promise<ProjectTask> {
   return request<ProjectTask>(`/api/projects/${encodeURIComponent(projectId)}/tasks`, {
     method: "POST",
@@ -103,9 +84,9 @@ export function createProjectTask(projectId: string, title: string): Promise<Pro
 export function updateProjectTask(
   projectId: string,
   taskId: string,
-  fields: Partial<Pick<ProjectTask, "completed">> & { title?: string },
-): Promise<ProjectTaskUpdate> {
-  return request<ProjectTaskUpdate>(
+  fields: Partial<Pick<ProjectTask, "completed">>,
+): Promise<ProjectTask> {
+  return request<ProjectTask>(
     `/api/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,
     {
       method: "PATCH",

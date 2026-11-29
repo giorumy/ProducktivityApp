@@ -33,14 +33,6 @@ def test_project_leader_can_add_member_and_member_can_complete_tasks(client):
     )
     assert project_response.status_code == 201
     project = project_response.get_json()
-    assert project["completed"] is False
-
-    manual_completion = client.patch(
-        f"/api/projects/{project['id']}",
-        json={"completed": True},
-        headers=auth(leader["token"]),
-    )
-    assert manual_completion.status_code == 400
 
     missing_member_response = client.post(
         f"/api/projects/{project['id']}/members",
@@ -80,23 +72,7 @@ def test_project_leader_can_add_member_and_member_can_complete_tasks(client):
         headers=auth(member["token"]),
     )
     assert completed_response.status_code == 200
-    completed = completed_response.get_json()
-    assert completed["task"]["completed"] is True
-    assert completed["task"]["completed_by"] == "team_member"
-    assert completed["project_completed"] is True
-    assert completed["points_awarded"] == 10
-    assert completed["project_points"] == 10
-
-    repeated_completion = client.patch(
-        f"/api/projects/{project['id']}/tasks/{task['id']}",
-        json={"completed": True},
-        headers=auth(member["token"]),
-    ).get_json()
-    assert repeated_completion["points_awarded"] == 0
-    assert repeated_completion["project_points"] == 10
-
-    points = client.get("/api/projects/points", headers=auth(member["token"]))
-    assert points.get_json()["project_points"] == 10
+    assert completed_response.get_json()["completed"] is True
 
     rename_response = client.patch(
         f"/api/projects/{project['id']}/tasks/{task['id']}",
@@ -112,43 +88,13 @@ def test_project_leader_can_add_member_and_member_can_complete_tasks(client):
     )
     assert outsider_response.status_code == 404
 
-    reopened = client.patch(
-        f"/api/projects/{project['id']}/tasks/{task['id']}",
-        json={"completed": False},
-        headers=auth(member["token"]),
-    ).get_json()
-    assert reopened["task"]["completed"] is False
-    assert reopened["task"]["completed_by"] is None
-    assert reopened["project_completed"] is False
-    assert reopened["project_points"] == 10
-
-    recompleted = client.patch(
-        f"/api/projects/{project['id']}/tasks/{task['id']}",
+    completion_response = client.patch(
+        f"/api/projects/{project['id']}",
         json={"completed": True},
         headers=auth(leader["token"]),
-    ).get_json()
-    assert recompleted["task"]["completed_by"] == "leader_user"
-    assert recompleted["points_awarded"] == 0
-    assert recompleted["project_points"] == 0
-    assert recompleted["project_completed"] is True
-
-    follow_up_task = client.post(
-        f"/api/projects/{project['id']}/tasks",
-        json={"title": "New follow-up"},
-        headers=auth(leader["token"]),
-    ).get_json()
-    refreshed_project = client.get("/api/projects", headers=auth(leader["token"])).get_json()[0]
-    assert refreshed_project["completed"] is False
-
-    leader_award = client.patch(
-        f"/api/projects/{project['id']}/tasks/{follow_up_task['id']}",
-        json={"completed": True},
-        headers=auth(leader["token"]),
-    ).get_json()
-    assert leader_award["points_awarded"] == 10
-    assert leader_award["project_points"] == 10
-    assert leader_award["project_completed"] is True
-    assert client.get("/api/projects/points", headers=auth(member["token"])).get_json()["project_points"] == 10
+    )
+    assert completion_response.status_code == 200
+    assert completion_response.get_json()["completed"] is True
 
     timeline_response = client.patch(
         f"/api/projects/{project['id']}",
@@ -158,45 +104,6 @@ def test_project_leader_can_add_member_and_member_can_complete_tasks(client):
     assert timeline_response.status_code == 200
     assert timeline_response.get_json()["start_date"] == "2026-01-15"
     assert timeline_response.get_json()["due_date"] == "2026-02-15"
-
-
-def test_only_leader_can_remove_members_and_owner_is_protected(client):
-    leader = signup(client, "remove_leader", "remove-leader@example.com", "project_leader")
-    member = signup(client, "remove_member", "remove-member@example.com")
-    project = client.post(
-        "/api/projects",
-        json={
-            "title": "Membership",
-            "start_date": "2026-01-10",
-            "due_date": "2026-02-10",
-        },
-        headers=auth(leader["token"]),
-    ).get_json()
-    client.post(
-        f"/api/projects/{project['id']}/members",
-        json={"username_or_email": "remove_member"},
-        headers=auth(leader["token"]),
-    )
-
-    member_remove = client.delete(
-        f"/api/projects/{project['id']}/members/{member['user']['id']}",
-        headers=auth(member["token"]),
-    )
-    assert member_remove.status_code == 403
-
-    owner_remove = client.delete(
-        f"/api/projects/{project['id']}/members/{leader['user']['id']}",
-        headers=auth(leader["token"]),
-    )
-    assert owner_remove.status_code == 400
-
-    removed = client.delete(
-        f"/api/projects/{project['id']}/members/{member['user']['id']}",
-        headers=auth(leader["token"]),
-    )
-    assert removed.status_code == 200
-    assert [item["id"] for item in removed.get_json()["members"]] == [leader["user"]["id"]]
-    assert client.get("/api/projects", headers=auth(member["token"])).get_json() == []
 
 
 def test_project_api_requires_auth_and_rejects_invalid_timeline(client):

@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createTask, deleteTask, listTasks, updateTask } from "../tasks/api";
-import {
-  getProjectPoints,
-  listProjects,
-  updateProjectTask,
-  type Project,
-  type ProjectTask,
-} from "../projects/api";
-import { deadlineCountdown } from "../projects/deadline";
+import { listProjects, updateProjectTask, type Project, type ProjectTask } from "../projects/api";
 import type { UserRole } from "../auth/api";
 import ProjectLeaderDashboard from "./ProjectLeaderDashboard";
 import "./Dashboard.css";
@@ -45,7 +38,6 @@ export default function Dashboard({ onSignOut, username, role = "member", initia
 function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<DashboardProps, "role">) {
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [projectPoints, setProjectPoints] = useState(0);
   const [projectError, setProjectError] = useState("");
   const [draft, setDraft] = useState("");
   const [removed, setRemoved] = useState<RemovedTask | null>(null);
@@ -66,13 +58,6 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
       })
       .catch((err: unknown) => {
         if (active) setProjectError(err instanceof Error ? err.message : "Unable to load shared projects.");
-      });
-    getProjectPoints()
-      .then(({ project_points }) => {
-        if (active) setProjectPoints(project_points);
-      })
-      .catch((err: unknown) => {
-        if (active) setProjectError(err instanceof Error ? err.message : "Unable to load project points.");
       });
     return () => {
       active = false;
@@ -166,14 +151,9 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
   async function toggleProjectTask(projectId: string, task: ProjectTask, completed: boolean) {
     setProjectError("");
     try {
-      const update = await updateProjectTask(projectId, task.id, { completed });
-      setProjectPoints(update.project_points);
+      const updated = await updateProjectTask(projectId, task.id, { completed });
       setProjects((current) => current.map((project) => project.id === projectId
-        ? {
-          ...project,
-          completed: update.project_completed,
-          tasks: project.tasks.map((item) => item.id === update.task.id ? update.task : item),
-        }
+        ? { ...project, tasks: project.tasks.map((item) => item.id === updated.id ? updated : item) }
         : project));
     } catch (err) {
       setProjectError(err instanceof Error ? err.message : "Unable to update the project task.");
@@ -199,7 +179,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
         <header className="dash-header">
           <h1 className="dash-title">Dashboard</h1>
           <p className="dash-points" aria-label={`${points} points earned`}>
-            <strong>{points + projectPoints}</strong> points
+            <strong>{points}</strong> points
           </p>
         </header>
 
@@ -221,7 +201,6 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
                 const projectPercent = project.tasks.length === 0
                   ? 0
                   : Math.round((projectCompletedCount / project.tasks.length) * 100);
-                const countdown = deadlineCountdown(project.due_date, project.completed);
                 return (
                   <li key={project.id} className="dash-project">
                     <div className="dash-project-head">
@@ -233,7 +212,6 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
                       {" – "}
                       <time dateTime={project.due_date}>{project.due_date}</time>
                     </p>
-                    {countdown && <p className="dash-deadline">{countdown}</p>}
                     {project.description && <p>{project.description}</p>}
                     <div className="dash-progress-head">
                       <p className="dash-muted">
@@ -256,20 +234,15 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
                       <ul className="dash-project-tasks">
                         {project.tasks.map((task) => (
                           <li key={task.id} data-done={task.completed}>
-                            <div className="dash-project-task-row">
-                              <label className="dash-check">
-                                <input
-                                  type="checkbox"
-                                  checked={task.completed}
-                                  onChange={(event) => void toggleProjectTask(project.id, task, event.target.checked)}
-                                />
-                                <span className="dash-check-box" aria-hidden="true" />
-                                <span className="dash-item-title">{task.title}</span>
-                              </label>
-                              {task.completed_by && (
-                                <span className="dash-project-completer">Completed by {task.completed_by}</span>
-                              )}
-                            </div>
+                            <label className="dash-check">
+                              <input
+                                type="checkbox"
+                                checked={task.completed}
+                                onChange={(event) => void toggleProjectTask(project.id, task, event.target.checked)}
+                              />
+                              <span className="dash-check-box" aria-hidden="true" />
+                              <span className="dash-item-title">{task.title}</span>
+                            </label>
                           </li>
                         ))}
                       </ul>

@@ -421,32 +421,15 @@
   font-weight: 700;
 }
 
-.dash-deadline {
-  margin: 0;
-  color: var(--pond);
-  font-weight: 700;
-}
-
 .dash-project-tasks li {
   padding: 0.35rem 0;
 }
 
-.dash-project-task-row {
+.dash-project-tasks label {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.dash-project-task-row .dash-check {
-  flex: 1;
-}
-
-.dash-project-completer {
-  flex: none;
-  color: var(--muted);
-  font-size: 0.875rem;
-  text-align: right;
+  gap: 0.65rem;
+  cursor: pointer;
 }
 
 .dash-project-tasks li[data-done="true"] .dash-item-title {

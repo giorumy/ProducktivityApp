@@ -4,16 +4,13 @@ import {
   addProjectMember,
   createProject,
   createProjectTask,
-  getProjectPoints,
   listProjects,
-  removeProjectMember,
   updateProject,
   updateProjectTask,
   type NewProject,
   type Project,
   type ProjectTask,
 } from "../projects/api";
-import { deadlineCountdown } from "../projects/deadline";
 import "./ProjectLeaderDashboard.css";
 
 interface ProjectLeaderDashboardProps {
@@ -30,7 +27,6 @@ const EMPTY_PROJECT: NewProject = {
 
 export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectLeaderDashboardProps) {
   const [projects, setProjects] = useState<Project[]>([]);
-  const [projectPoints, setProjectPoints] = useState(0);
   const [draft, setDraft] = useState(EMPTY_PROJECT);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -46,13 +42,6 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
       })
       .finally(() => {
         if (active) setLoading(false);
-      });
-    getProjectPoints()
-      .then(({ project_points }) => {
-        if (active) setProjectPoints(project_points);
-      })
-      .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : "Unable to load project points.");
       });
     return () => {
       active = false;
@@ -101,9 +90,6 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
             <p className="projects__eyebrow">Project leader</p>
             <h1 className="projects__title">My Projects</h1>
           </div>
-          <p className="projects__points">
-            <strong>{projectPoints}</strong> project points
-          </p>
         </header>
 
         {error && <p className="projects__error" role="alert">{error}</p>}
@@ -169,7 +155,6 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
                 key={project.id}
                 project={project}
                 onProjectUpdate={updateProjectState}
-                onPointsUpdate={setProjectPoints}
                 onError={showError}
               />
             ))
@@ -183,11 +168,10 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
 interface ProjectCardProps {
   project: Project;
   onProjectUpdate: (projectId: string, update: (project: Project) => Project) => void;
-  onPointsUpdate: (points: number) => void;
   onError: (error: unknown) => void;
 }
 
-function ProjectCard({ project, onProjectUpdate, onPointsUpdate, onError }: ProjectCardProps) {
+function ProjectCard({ project, onProjectUpdate, onError }: ProjectCardProps) {
   const [memberDraft, setMemberDraft] = useState("");
   const [memberError, setMemberError] = useState("");
   const [taskDraft, setTaskDraft] = useState("");
@@ -215,21 +199,17 @@ function ProjectCard({ project, onProjectUpdate, onPointsUpdate, onError }: Proj
     event.preventDefault();
     try {
       const task = await createProjectTask(project.id, taskDraft);
-      onProjectUpdate(project.id, (current) => ({
-        ...current,
-        completed: false,
-        tasks: [...current.tasks, task],
-      }));
+      onProjectUpdate(project.id, (current) => ({ ...current, tasks: [...current.tasks, task] }));
       setTaskDraft("");
     } catch (err) {
       onError(err);
     }
   }
 
-  async function removeMember(memberId: string) {
+  async function toggleProject(completed: boolean) {
     try {
-      const updated = await removeProjectMember(project.id, memberId);
-      onProjectUpdate(project.id, (current) => ({ ...current, members: updated.members }));
+      const updated = await updateProject(project.id, { completed });
+      onProjectUpdate(project.id, (current) => ({ ...current, completed: updated.completed }));
     } catch (err) {
       onError(err);
     }
@@ -251,12 +231,10 @@ function ProjectCard({ project, onProjectUpdate, onPointsUpdate, onError }: Proj
 
   async function toggleTask(task: ProjectTask, completed: boolean) {
     try {
-      const update = await updateProjectTask(project.id, task.id, { completed });
-      onPointsUpdate(update.project_points);
+      const updatedTask = await updateProjectTask(project.id, task.id, { completed });
       onProjectUpdate(project.id, (current) => ({
         ...current,
-        completed: update.project_completed,
-        tasks: current.tasks.map((item) => item.id === update.task.id ? update.task : item),
+        tasks: current.tasks.map((item) => item.id === updatedTask.id ? updatedTask : item),
       }));
     } catch (err) {
       onError(err);
@@ -267,7 +245,6 @@ function ProjectCard({ project, onProjectUpdate, onPointsUpdate, onError }: Proj
   const taskProgress = project.tasks.length === 0
     ? 0
     : Math.round((completedTasks / project.tasks.length) * 100);
-  const countdown = deadlineCountdown(project.due_date, project.completed);
 
   return (
     <article className="projects__card" data-completed={project.completed}>
@@ -280,11 +257,15 @@ function ProjectCard({ project, onProjectUpdate, onPointsUpdate, onError }: Proj
             <time dateTime={project.due_date}>{project.due_date}</time>
           </p>
         </div>
-        <span className="projects__complete" data-completed={project.completed}>
-          {project.completed ? "Completed" : "In progress"}
-        </span>
+        <label className="projects__complete">
+          <input
+            type="checkbox"
+            checked={project.completed}
+            onChange={(event) => void toggleProject(event.target.checked)}
+          />
+          Completed
+        </label>
       </div>
-      {countdown && <p className="projects__deadline">{countdown}</p>}
       {project.description && <p className="projects__description">{project.description}</p>}
       <form className="projects__timeline-form" onSubmit={submitTimeline}>
         <label>
@@ -317,21 +298,7 @@ function ProjectCard({ project, onProjectUpdate, onPointsUpdate, onError }: Proj
       <div className="projects__members">
         <h4>Members ({project.members.length})</h4>
         <ul>
-          {project.members.map((member) => (
-            <li key={member.id}>
-              <span>{member.username}</span>
-              {member.id !== project.owner_id && (
-                <button
-                  type="button"
-                  className="projects__member-remove"
-                  aria-label={`Remove ${member.username} from ${project.title}`}
-                  onClick={() => void removeMember(member.id)}
-                >
-                  Remove
-                </button>
-              )}
-            </li>
-          ))}
+          {project.members.map((member) => <li key={member.id}>{member.username}</li>)}
         </ul>
         <form className="projects__inline-form" onSubmit={submitMember}>
           <label className="projects__sr" htmlFor={`member-${project.id}`}>Member username or email</label>
@@ -387,9 +354,6 @@ function ProjectCard({ project, onProjectUpdate, onPointsUpdate, onError }: Proj
                   <span className="dash-check-box" aria-hidden="true" />
                   <span className="dash-item-title">{task.title}</span>
                 </label>
-                {task.completed_by && (
-                  <span className="projects__task-completer">Completed by {task.completed_by}</span>
-                )}
               </li>
             ))}
           </ul>

@@ -1,14 +1,13 @@
 import os
-from datetime import date, datetime, timezone
+from datetime import date
 
 import jwt
 
-from bson import ObjectId
-from bson.errors import InvalidId
 from flask import Flask, jsonify, request
 from flask_cors import CORS
+from bson import ObjectId
+from bson.errors import InvalidId
 from pymongo import ReturnDocument
-from pymongo.errors import DuplicateKeyError
 
 from auth import auth_bp
 
@@ -28,11 +27,6 @@ def create_app(database=None):
     database.users.create_index("email", unique=True)
     database.projects.create_index("owner_id")
     database.projects.create_index("member_ids")
-    database.project_point_awards.create_index(
-        [("project_id", 1), ("task_id", 1)],
-        unique=True,
-    )
-    database.project_point_awards.create_index("user_id")
 
     app.register_blueprint(auth_bp)
 
@@ -60,64 +54,17 @@ def create_app(database=None):
             {"id": str(member["_id"]), "username": member["username"]}
             for member in database.users.find({"_id": {"$in": member_ids}}, {"username": 1})
         ]
-        tasks = project.get("tasks", [])
-        completer_ids = [
-            ObjectId(task["completed_by_id"])
-            for task in tasks
-            if task.get("completed_by_id")
-        ]
-        completer_names = {
-            str(member["_id"]): member["username"]
-            for member in database.users.find({"_id": {"$in": completer_ids}}, {"username": 1})
-        }
-        serialized_tasks = [
-            {
-                "id": task["id"],
-                "title": task["title"],
-                "completed": task.get("completed", False),
-                "completed_by": completer_names.get(task.get("completed_by_id")),
-            }
-            for task in tasks
-        ]
         return {
             "id": str(project["_id"]),
             "title": project["title"],
             "description": project.get("description", ""),
             "owner_id": project["owner_id"],
             "members": members,
-            "tasks": serialized_tasks,
+            "tasks": project.get("tasks", []),
             "start_date": project["start_date"],
             "due_date": project["due_date"],
-            "completed": project_is_complete(project),
+            "completed": project.get("completed", False),
         }
-
-    def project_is_complete(project):
-        tasks = project.get("tasks", [])
-        return bool(tasks) and all(task.get("completed", False) for task in tasks)
-
-    def project_points_for(user_id):
-        return sum(
-            award.get("points", 0)
-            for award in database.project_point_awards.find({"user_id": user_id}, {"points": 1})
-        )
-
-    def record_project_task_award(project_id, task_id, user_id):
-        award = {
-            "project_id": project_id,
-            "task_id": task_id,
-            "user_id": user_id,
-            "points": 10,
-            "created_at": datetime.now(timezone.utc),
-        }
-        try:
-            result = database.project_point_awards.update_one(
-                {"project_id": project_id, "task_id": task_id},
-                {"$setOnInsert": award},
-                upsert=True,
-            )
-        except DuplicateKeyError:
-            return False
-        return result.upserted_id is not None
 
     def valid_project_date(value):
         if not isinstance(value, str):
@@ -148,13 +95,6 @@ def create_app(database=None):
         user_id = str(user["_id"])
         projects = database.projects.find({"member_ids": user_id})
         return jsonify([serialize_project(project) for project in projects])
-
-    @app.get("/api/projects/points")
-    def get_project_points():
-        user = authenticated_user()
-        if user is None:
-            return {"error": "Authentication required"}, 401
-        return {"project_points": project_points_for(str(user["_id"]))}
 
     @app.post("/api/projects")
     def create_project():
@@ -232,13 +172,15 @@ def create_app(database=None):
             if len(data["description"]) > 500:
                 return {"error": "Project description must be 500 characters or fewer"}, 400
             update["description"] = data["description"].strip()
-        if "completed" in data:
-            return {"error": "Project completion is determined by its tasks"}, 400
         for field in ("start_date", "due_date"):
             if field in data:
                 if not valid_project_date(data[field]):
                     return {"error": "Valid start and due dates are required"}, 400
                 update[field] = data[field]
+        if "completed" in data:
+            if not isinstance(data["completed"], bool):
+                return {"error": "completed must be a boolean"}, 400
+            update["completed"] = data["completed"]
         if not update:
             return {"error": "A project field is required"}, 400
 
@@ -285,33 +227,6 @@ def create_app(database=None):
         project["member_ids"] = list(set(project.get("member_ids", []) + [str(member["_id"])]))
         return serialize_project(project)
 
-    @app.delete("/api/projects/<project_id>/members/<member_id>")
-    def remove_project_member(project_id, member_id):
-        user = authenticated_user()
-        if user is None:
-            return {"error": "Authentication required"}, 401
-        if user.get("role", "member") != "project_leader":
-            return {"error": "Only project leaders can remove members"}, 403
-
-        project = accessible_project(project_id, user)
-        if project is None or project["owner_id"] != str(user["_id"]):
-            return {"error": "Project not found"}, 404
-        member_object_id = project_object_id(member_id)
-        if member_object_id is None:
-            return {"error": "Project member not found"}, 404
-        member_id = str(member_object_id)
-        if member_id == project["owner_id"]:
-            return {"error": "The project owner cannot be removed"}, 400
-
-        result = database.projects.update_one(
-            {"_id": project["_id"], "member_ids": member_id},
-            {"$pull": {"member_ids": member_id}},
-        )
-        if result.modified_count == 0:
-            return {"error": "Project member not found"}, 404
-        project["member_ids"] = [item for item in project.get("member_ids", []) if item != member_id]
-        return serialize_project(project)
-
     @app.post("/api/projects/<project_id>/tasks")
     def create_project_task(project_id):
         user = authenticated_user()
@@ -334,12 +249,9 @@ def create_app(database=None):
         task = {"id": str(ObjectId()), "title": title, "completed": False}
         database.projects.update_one(
             {"_id": project["_id"]},
-            {
-                "$push": {"tasks": task},
-                "$set": {"completed": False},
-            },
+            {"$push": {"tasks": task}},
         )
-        return {**task, "completed_by": None}, 201
+        return task, 201
 
     @app.patch("/api/projects/<project_id>/tasks/<task_id>")
     def update_project_task(project_id, task_id):
@@ -350,18 +262,15 @@ def create_app(database=None):
         project = accessible_project(project_id, user)
         if project is None:
             return {"error": "Project not found"}, 404
+        is_leader = project["owner_id"] == str(user["_id"]) and user.get("role", "member") == "project_leader"
         data = request_object()
         if data is None:
             return {"error": "A JSON object is required"}, 400
-        if "completed" in data and not isinstance(data["completed"], bool):
-            return {"error": "completed must be a boolean"}, 400
-
-        task = next((item for item in project.get("tasks", []) if item["id"] == task_id), None)
-        if task is None:
-            return {"error": "Task not found"}, 404
-
-        is_leader = project["owner_id"] == str(user["_id"]) and user.get("role", "member") == "project_leader"
-        title = None
+        update = {}
+        if "completed" in data:
+            if not isinstance(data["completed"], bool):
+                return {"error": "completed must be a boolean"}, 400
+            update["completed"] = data["completed"]
         if "title" in data:
             if not is_leader:
                 return {"error": "Only project leaders can rename tasks"}, 403
@@ -370,80 +279,23 @@ def create_app(database=None):
                 return {"error": "Task title is required"}, 400
             if len(title) > 120:
                 return {"error": "Task title must be 120 characters or fewer"}, 400
-
-        if "title" not in data and "completed" not in data:
+            update["title"] = title
+        if not update:
             return {"error": "A task field is required"}, 400
 
-        if title is not None:
-            database.projects.update_one(
-                {
-                    "_id": project["_id"],
-                    "member_ids": str(user["_id"]),
-                    "tasks.id": task_id,
-                },
-                {"$set": {"tasks.$.title": title}},
-            )
-
-        award_user_id = None
-        points_awarded = 0
-        if "completed" in data:
-            if data["completed"]:
-                completion_result = database.projects.update_one(
-                    {
-                        "_id": project["_id"],
-                        "member_ids": str(user["_id"]),
-                        "tasks": {
-                            "$elemMatch": {
-                                "id": task_id,
-                                "completed": {"$ne": True},
-                            }
-                        },
-                    },
-                    {"$set": {
-                        "tasks.$.completed": True,
-                        "tasks.$.completed_by_id": str(user["_id"]),
-                    }},
-                )
-                if completion_result.modified_count:
-                    award_user_id = str(user["_id"])
-            else:
-                database.projects.update_one(
-                    {
-                        "_id": project["_id"],
-                        "member_ids": str(user["_id"]),
-                        "tasks.id": task_id,
-                    },
-                    {
-                        "$set": {"tasks.$.completed": False},
-                        "$unset": {"tasks.$.completed_by_id": ""},
-                    },
-                )
-
-        updated_project = database.projects.find_one({"_id": project["_id"]})
-        task = next((item for item in updated_project.get("tasks", []) if item["id"] == task_id), None)
+        tasks = project.get("tasks", [])
+        task = next((item for item in tasks if item["id"] == task_id), None)
         if task is None:
             return {"error": "Task not found"}, 404
-        project_completed = project_is_complete(updated_project)
-        database.projects.update_one(
-            {"_id": project["_id"]},
-            {"$set": {"completed": project_completed}},
+        task.update(update)
+        task_updates = {f"tasks.$.{field}": value for field, value in update.items()}
+        result = database.projects.update_one(
+            {"_id": project["_id"], "tasks.id": task_id},
+            {"$set": task_updates},
         )
-        updated_project["completed"] = project_completed
-        if data.get("completed") is True:
-            award_user_id = award_user_id or task.get("completed_by_id")
-            if award_user_id:
-                award_created = record_project_task_award(str(project["_id"]), task_id, award_user_id)
-                if award_created and award_user_id == str(user["_id"]):
-                    points_awarded = 10
-
-        serialized_project = serialize_project(updated_project)
-        serialized_task = next(item for item in serialized_project["tasks"] if item["id"] == task_id)
-        return {
-            "task": serialized_task,
-            "project_completed": serialized_project["completed"],
-            "points_awarded": points_awarded,
-            "project_points": project_points_for(str(user["_id"])),
-        }
+        if result.matched_count == 0:
+            return {"error": "Task not found"}, 404
+        return task
 
     @app.route("/health/db")
     def db_health():
