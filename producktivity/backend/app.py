@@ -193,6 +193,27 @@ def create_app(database=None):
         project.update(update)
         return serialize_project(project)
 
+    @app.delete("/api/projects/<project_id>")
+    def delete_project(project_id):
+        user = authenticated_user()
+        if user is None:
+            return {"error": "Authentication required"}, 401
+        if user.get("role", "member") != "project_leader":
+            return {"error": "Only project leaders can delete projects"}, 403
+
+        object_id = project_object_id(project_id)
+        project = database.projects.find_one({
+            "_id": object_id,
+            "owner_id": str(user["_id"]),
+        }) if object_id else None
+        if project is None:
+            return {"error": "Project not found"}, 404
+
+        result = database.projects.delete_one({"_id": project["_id"], "owner_id": str(user["_id"])})
+        if result.deleted_count == 0:
+            return {"error": "Project not found"}, 404
+        return {"status": "deleted"}
+
     @app.post("/api/projects/<project_id>/members")
     def add_project_member(project_id):
         user = authenticated_user()
@@ -322,6 +343,27 @@ def create_app(database=None):
         if result.matched_count == 0:
             return {"error": "Task not found"}, 404
         return task
+
+    @app.delete("/api/projects/<project_id>/tasks/<task_id>")
+    def delete_project_task(project_id, task_id):
+        user = authenticated_user()
+        if user is None:
+            return {"error": "Authentication required"}, 401
+
+        project = accessible_project(project_id, user)
+        if project is None:
+            return {"error": "Project not found"}, 404
+        is_leader = project["owner_id"] == str(user["_id"]) and user.get("role", "member") == "project_leader"
+        if not is_leader:
+            return {"error": "Only project leaders can delete tasks"}, 403
+
+        result = database.projects.update_one(
+            {"_id": project["_id"], "tasks.id": task_id},
+            {"$pull": {"tasks": {"id": task_id}}},
+        )
+        if result.modified_count == 0:
+            return {"error": "Task not found"}, 404
+        return {"status": "deleted"}
 
     @app.route("/health/db")
     def db_health():

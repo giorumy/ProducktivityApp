@@ -154,3 +154,83 @@ def test_project_api_requires_auth_and_rejects_invalid_timeline(client):
         headers=auth(leader["token"]),
     )
     assert invalid_timeline.status_code == 400
+
+
+def test_project_leader_can_edit_and_delete_project_tasks_and_project(client):
+    leader = signup(client, "project_owner", "owner@example.com", "project_leader")
+    member = signup(client, "project_member", "project-member@example.com")
+
+    created = client.post(
+        "/api/projects",
+        json={
+            "title": "Original title",
+            "description": "Original description",
+            "start_date": "2026-03-01",
+            "due_date": "2026-03-15",
+        },
+        headers=auth(leader["token"]),
+    )
+    assert created.status_code == 201
+    project = created.get_json()
+
+    updated = client.patch(
+        f"/api/projects/{project['id']}",
+        json={"title": "Updated title", "description": "Updated description"},
+        headers=auth(leader["token"]),
+    )
+    assert updated.status_code == 200
+    assert updated.get_json()["title"] == "Updated title"
+    assert updated.get_json()["description"] == "Updated description"
+
+    added_member = client.post(
+        f"/api/projects/{project['id']}/members",
+        json={"username_or_email": "project_member"},
+        headers=auth(leader["token"]),
+    )
+    assert added_member.status_code == 200
+
+    created_task = client.post(
+        f"/api/projects/{project['id']}/tasks",
+        json={"title": "Task to edit and delete"},
+        headers=auth(leader["token"]),
+    )
+    assert created_task.status_code == 201
+    task = created_task.get_json()
+
+    updated_task = client.patch(
+        f"/api/projects/{project['id']}/tasks/{task['id']}",
+        json={"title": "Updated task title"},
+        headers=auth(leader["token"]),
+    )
+    assert updated_task.status_code == 200
+    assert updated_task.get_json()["title"] == "Updated task title"
+
+    member_delete_task = client.delete(
+        f"/api/projects/{project['id']}/tasks/{task['id']}",
+        headers=auth(member["token"]),
+    )
+    assert member_delete_task.status_code == 403
+
+    deleted_task = client.delete(
+        f"/api/projects/{project['id']}/tasks/{task['id']}",
+        headers=auth(leader["token"]),
+    )
+    assert deleted_task.status_code == 200
+    assert client.delete(
+        f"/api/projects/{project['id']}/tasks/{task['id']}",
+        headers=auth(leader["token"]),
+    ).status_code == 404
+
+    member_delete_project = client.delete(
+        f"/api/projects/{project['id']}",
+        headers=auth(member["token"]),
+    )
+    assert member_delete_project.status_code == 403
+
+    deleted_project = client.delete(
+        f"/api/projects/{project['id']}",
+        headers=auth(leader["token"]),
+    )
+    assert deleted_project.status_code == 200
+    assert client.get("/api/projects", headers=auth(leader["token"])).get_json() == []
+    assert client.get("/api/projects", headers=auth(member["token"])).get_json() == []

@@ -59,12 +59,16 @@ export function createProject(project: NewProject): Promise<Project> {
 
 export function updateProject(
   id: string,
-  fields: Partial<Pick<Project, "completed" | "start_date" | "due_date">>,
+  fields: Partial<Pick<Project, "title" | "description" | "completed" | "start_date" | "due_date">>,
 ): Promise<Project> {
   return request<Project>(`/api/projects/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: JSON.stringify(fields),
   });
+}
+
+export function deleteProject(id: string): Promise<void> {
+  return request<void>(`/api/projects/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 export function addProjectMember(id: string, usernameOrEmail: string): Promise<Project> {
@@ -91,7 +95,7 @@ export function createProjectTask(projectId: string, title: string): Promise<Pro
 export function updateProjectTask(
   projectId: string,
   taskId: string,
-  fields: Partial<Pick<ProjectTask, "completed">>,
+  fields: Partial<Pick<ProjectTask, "title" | "completed">>,
 ): Promise<ProjectTask> {
   return request<ProjectTask>(
     `/api/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,
@@ -99,5 +103,12 @@ export function updateProjectTask(
       method: "PATCH",
       body: JSON.stringify(fields),
     },
+  );
+}
+
+export function deleteProjectTask(projectId: string, taskId: string): Promise<void> {
+  return request<void>(
+    `/api/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,
+    { method: "DELETE" },
   );
 }

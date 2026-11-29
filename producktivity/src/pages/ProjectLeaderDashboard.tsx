@@ -4,6 +4,8 @@ import {
   addProjectMember,
   createProject,
   createProjectTask,
+  deleteProject,
+  deleteProjectTask,
   listProjects,
   removeProjectMember,
   updateProject,
@@ -157,6 +159,7 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
                 key={project.id}
                 project={project}
                 onProjectUpdate={updateProjectState}
+                onProjectDelete={(projectId) => setProjects((current) => current.filter((item) => item.id !== projectId))}
                 onError={showError}
               />
             ))
@@ -170,22 +173,71 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
 interface ProjectCardProps {
   project: Project;
   onProjectUpdate: (projectId: string, update: (project: Project) => Project) => void;
+  onProjectDelete: (projectId: string) => void;
   onError: (error: unknown) => void;
 }
 
-function ProjectCard({ project, onProjectUpdate, onError }: ProjectCardProps) {
+function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: ProjectCardProps) {
   const [memberDraft, setMemberDraft] = useState("");
   const [memberError, setMemberError] = useState("");
   const [memberRemovalError, setMemberRemovalError] = useState("");
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [taskDraft, setTaskDraft] = useState("");
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [taskTitleDraft, setTaskTitleDraft] = useState("");
+  const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
+  const [editingProjectDetails, setEditingProjectDetails] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(project.title);
+  const [descriptionDraft, setDescriptionDraft] = useState(project.description);
   const [startDate, setStartDate] = useState(project.start_date);
   const [dueDate, setDueDate] = useState(project.due_date);
 
   useEffect(() => {
+    setTitleDraft(project.title);
+    setDescriptionDraft(project.description);
     setStartDate(project.start_date);
     setDueDate(project.due_date);
-  }, [project.start_date, project.due_date]);
+  }, [project.title, project.description, project.start_date, project.due_date]);
+
+  function startEditingProjectDetails() {
+    setTitleDraft(project.title);
+    setDescriptionDraft(project.description);
+    setEditingProjectDetails(true);
+  }
+
+  function cancelEditingProjectDetails() {
+    setTitleDraft(project.title);
+    setDescriptionDraft(project.description);
+    setEditingProjectDetails(false);
+  }
+
+  async function submitProjectDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const updated = await updateProject(project.id, {
+        title: titleDraft,
+        description: descriptionDraft,
+      });
+      onProjectUpdate(project.id, (current) => ({
+        ...current,
+        title: updated.title,
+        description: updated.description,
+      }));
+      setEditingProjectDetails(false);
+    } catch (err) {
+      onError(err);
+    }
+  }
+
+  async function removeProject() {
+    if (!window.confirm(`Delete "${project.title}" and all of its tasks?`)) return;
+    try {
+      await deleteProject(project.id);
+      onProjectDelete(project.id);
+    } catch (err) {
+      onError(err);
+    }
+  }
 
   async function submitMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -221,6 +273,48 @@ function ProjectCard({ project, onProjectUpdate, onError }: ProjectCardProps) {
     } catch (err) {
       onError(err);
     }
+  }
+
+  function startEditingTask(task: ProjectTask) {
+    setEditingTaskId(task.id);
+    setTaskTitleDraft(task.title);
+  }
+
+  async function submitTaskEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const task = project.tasks.find((item) => item.id === editingTaskId);
+    if (!task) return;
+    try {
+      const updatedTask = await updateProjectTask(project.id, task.id, { title: taskTitleDraft });
+      onProjectUpdate(project.id, (current) => ({
+        ...current,
+        tasks: current.tasks.map((item) => item.id === updatedTask.id ? updatedTask : item),
+      }));
+      setEditingTaskId(null);
+      setTaskTitleDraft("");
+    } catch (err) {
+      onError(err);
+    }
+  }
+
+  async function removeTask(task: ProjectTask) {
+    setDeletingTaskId(task.id);
+    try {
+      await deleteProjectTask(project.id, task.id);
+      onProjectUpdate(project.id, (current) => ({
+        ...current,
+        tasks: current.tasks.filter((item) => item.id !== task.id),
+      }));
+    } catch (err) {
+      onError(err);
+    } finally {
+      setDeletingTaskId(null);
+    }
+  }
+
+  async function removeProjectTask(task: ProjectTask) {
+    if (!window.confirm(`Delete the task "${task.title}"?`)) return;
+    await removeTask(task);
   }
 
   async function toggleProject(completed: boolean) {
@@ -278,16 +372,62 @@ function ProjectCard({ project, onProjectUpdate, onError }: ProjectCardProps) {
             {deadlineCountdown.label}
           </p>
         </div>
-        <label className="projects__complete">
-          <input
-            type="checkbox"
-            checked={project.completed}
-            onChange={(event) => void toggleProject(event.target.checked)}
-          />
-          Completed
-        </label>
+        <div className="projects__card-actions">
+          <label className="projects__complete">
+            <input
+              type="checkbox"
+              checked={project.completed}
+              onChange={(event) => void toggleProject(event.target.checked)}
+            />
+            Completed
+          </label>
+          {!editingProjectDetails && (
+            <button type="button" className="projects__button" onClick={startEditingProjectDetails}>
+              Edit project
+            </button>
+          )}
+          <button type="button" className="projects__button projects__button--danger" onClick={() => void removeProject()}>
+            Delete project
+          </button>
+        </div>
       </div>
-      {project.description && <p className="projects__description">{project.description}</p>}
+      {!editingProjectDetails && project.description && (
+        <p className="projects__description">{project.description}</p>
+      )}
+      {editingProjectDetails && (
+        <form className="projects__form projects__details-form" onSubmit={submitProjectDetails}>
+          <label>
+            <span>Project name</span>
+            <input
+              required
+              maxLength={120}
+              value={titleDraft}
+              onChange={(event) => setTitleDraft(event.target.value)}
+            />
+          </label>
+          <label>
+            <span>Description</span>
+            <textarea
+              rows={2}
+              maxLength={500}
+              value={descriptionDraft}
+              onChange={(event) => setDescriptionDraft(event.target.value)}
+            />
+          </label>
+          <div className="projects__task-actions">
+            <button
+              type="submit"
+              className="projects__button"
+              disabled={titleDraft.trim() === project.title && descriptionDraft === project.description}
+            >
+              Save project details
+            </button>
+            <button type="button" className="projects__button" onClick={cancelEditingProjectDetails}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
       <form className="projects__timeline-form" onSubmit={submitTimeline}>
         <label>
           <span>Start date</span>
@@ -383,15 +523,59 @@ function ProjectCard({ project, onProjectUpdate, onError }: ProjectCardProps) {
           <ul className="projects__task-list">
             {project.tasks.map((task) => (
               <li key={task.id} data-completed={task.completed}>
-                <label className="dash-check">
-                  <input
-                    type="checkbox"
-                    checked={task.completed}
-                    onChange={(event) => void toggleTask(task, event.target.checked)}
-                  />
-                  <span className="dash-check-box" aria-hidden="true" />
-                  <span className="dash-item-title">{task.title}</span>
-                </label>
+                {editingTaskId === task.id ? (
+                  <form className="projects__inline-form projects__task-edit" onSubmit={submitTaskEdit}>
+                    <label className="projects__sr" htmlFor={`edit-task-${project.id}-${task.id}`}>Task name</label>
+                    <input
+                      id={`edit-task-${project.id}-${task.id}`}
+                      required
+                      maxLength={120}
+                      value={taskTitleDraft}
+                      onChange={(event) => setTaskTitleDraft(event.target.value)}
+                    />
+                    <div className="projects__task-actions">
+                      <button type="submit" className="projects__button" disabled={!taskTitleDraft.trim()}>
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="projects__button"
+                        onClick={() => {
+                          setEditingTaskId(null);
+                          setTaskTitleDraft("");
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="projects__task-row">
+                    <label className="dash-check">
+                      <input
+                        type="checkbox"
+                        checked={task.completed}
+                        onChange={(event) => void toggleTask(task, event.target.checked)}
+                      />
+                      <span className="dash-check-box" aria-hidden="true" />
+                      <span className="dash-item-title">{task.title}</span>
+                    </label>
+                    <div className="projects__task-actions">
+                      <button type="button" className="projects__button" onClick={() => startEditingTask(task)}>
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="projects__button projects__button--danger"
+                        aria-label={`Delete task ${task.title}`}
+                        disabled={Boolean(deletingTaskId)}
+                        onClick={() => void removeProjectTask(task)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
