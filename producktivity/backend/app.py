@@ -91,6 +91,21 @@ def create_app(database=None):
             "member_ids": str(user["_id"]),
         })
 
+    def assigned_project_task(task_id, user):
+        parts = task_id.split(":")
+        if len(parts) != 3 or parts[0] != "project":
+            return None, None
+        project = accessible_project(parts[1], user)
+        if project is None:
+            return None, None
+        task = next(
+            (item for item in project.get("tasks", []) if item["id"] == parts[2]),
+            None,
+        )
+        if task is None or task.get("assignee_id") != str(user["_id"]):
+            return None, None
+        return project, task
+
     def request_object():
         data = request.get_json(silent=True)
         return data if isinstance(data, dict) else None
@@ -276,6 +291,13 @@ def create_app(database=None):
         )
         if result.modified_count == 0:
             return {"error": "Project member not found"}, 404
+        for task in project.get("tasks", []):
+            if task.get("assignee_id") == member_id:
+                database.projects.update_one(
+                    {"_id": project["_id"], "tasks.id": task["id"]},
+                    {"$unset": {"tasks.$.assignee_id": ""}},
+                )
+                task.pop("assignee_id", None)
         project["member_ids"] = [
             existing_id for existing_id in project.get("member_ids", [])
             if existing_id != member_id
@@ -301,7 +323,18 @@ def create_app(database=None):
             return {"error": "Task title is required"}, 400
         if len(title) > 120:
             return {"error": "Task title must be 120 characters or fewer"}, 400
-        task = {"id": str(ObjectId()), "title": title, "completed": False}
+        assignee_id = data.get("assignee_id")
+        if assignee_id is not None and (
+            not isinstance(assignee_id, str)
+            or assignee_id not in project.get("member_ids", [])
+        ):
+            return {"error": "Task assignee must be a project member"}, 400
+        task = {
+            "id": str(ObjectId()),
+            "title": title,
+            "completed": False,
+            "assignee_id": assignee_id,
+        }
         database.projects.update_one(
             {"_id": project["_id"]},
             {"$push": {"tasks": task}},
@@ -326,6 +359,16 @@ def create_app(database=None):
             if not isinstance(data["completed"], bool):
                 return {"error": "completed must be a boolean"}, 400
             update["completed"] = data["completed"]
+        if "assignee_id" in data:
+            if not is_leader:
+                return {"error": "Only project leaders can assign tasks"}, 403
+            assignee_id = data["assignee_id"]
+            if assignee_id is not None and (
+                not isinstance(assignee_id, str)
+                or assignee_id not in project.get("member_ids", [])
+            ):
+                return {"error": "Task assignee must be a project member"}, 400
+            update["assignee_id"] = assignee_id
         if "title" in data:
             if not is_leader:
                 return {"error": "Only project leaders can rename tasks"}, 403
@@ -342,6 +385,12 @@ def create_app(database=None):
         task = next((item for item in tasks if item["id"] == task_id), None)
         if task is None:
             return {"error": "Task not found"}, 404
+        if (
+            "completed" in update
+            and not is_leader
+            and task.get("assignee_id") != str(user["_id"])
+        ):
+            return {"error": "Only the assigned member can update task status"}, 403
         task.update(update)
         task_updates = {f"tasks.$.{field}": value for field, value in update.items()}
         result = database.projects.update_one(
@@ -404,10 +453,24 @@ def create_app(database=None):
         user = authenticated_user()
         if user is None:
             return {"error": "Authentication required"}, 401
+        user_id = str(user["_id"])
         tasks = [
             {"id": str(t["_id"]), "title": t["title"], "completed": t["completed"]}
-            for t in database.tasks.find({"owner_id": str(user["_id"])})
+            for t in database.tasks.find({"owner_id": user_id})
         ]
+        projects = database.projects.find({"member_ids": user_id})
+        for project in projects:
+            for task in project.get("tasks", []):
+                if task.get("assignee_id") == user_id:
+                    tasks.append({
+                        "id": f"project:{project['_id']}:{task['id']}",
+                        "title": task["title"],
+                        "completed": task["completed"],
+                        "is_project_task": True,
+                        "project_id": str(project["_id"]),
+                        "project_task_id": task["id"],
+                        "project_title": project["title"],
+                    })
         return jsonify(tasks)
 
     def task_object_id(task_id):
@@ -437,6 +500,37 @@ def create_app(database=None):
         if not update:
             return {"error": "title or completed is required"}, 400
 
+        if task_id.startswith("project:"):
+            project, task = assigned_project_task(task_id, user)
+            if project is None:
+                return {"error": "task not found"}, 404
+            if "title" in update:
+                return {"error": "Project task titles can only be changed by project leaders"}, 403
+            result = database.projects.update_one(
+                {
+                    "_id": project["_id"],
+                    "tasks": {
+                        "$elemMatch": {
+                            "id": task["id"],
+                            "assignee_id": str(user["_id"]),
+                        }
+                    },
+                },
+                {"$set": {f"tasks.$.{field}": value for field, value in update.items()}},
+            )
+            if result.matched_count == 0:
+                return {"error": "task not found"}, 404
+            task.update(update)
+            return {
+                "id": task_id,
+                "title": task["title"],
+                "completed": task["completed"],
+                "is_project_task": True,
+                "project_id": str(project["_id"]),
+                "project_task_id": task["id"],
+                "project_title": project["title"],
+            }
+
         object_id = task_object_id(task_id)
         if object_id is None:
             return {"error": "task not found"}, 404
@@ -460,6 +554,11 @@ def create_app(database=None):
         user = authenticated_user()
         if user is None:
             return {"error": "Authentication required"}, 401
+        if task_id.startswith("project:"):
+            project, task = assigned_project_task(task_id, user)
+            if project is not None and task is not None:
+                return {"error": "Project tasks must be unassigned or deleted from the project"}, 403
+            return {"error": "task not found"}, 404
         object_id = task_object_id(task_id)
         if object_id is None:
             return {"error": "task not found"}, 404

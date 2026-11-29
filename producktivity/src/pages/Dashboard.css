@@ -304,6 +304,14 @@
   cursor: pointer;
 }
 
+.dash-check--disabled {
+  cursor: not-allowed;
+}
+
+.dash-check--disabled .dash-check-box {
+  opacity: 0.6;
+}
+
 .dash-check input {
   position: absolute;
   inset: 0;
@@ -342,6 +350,16 @@
 
 .dash-item-title {
   overflow-wrap: anywhere;
+}
+
+.dash-item-project {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.dash-item-assignee {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 .dash-item[data-done="true"] .dash-item-title {

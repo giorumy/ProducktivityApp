@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { getSession } from "../auth/api";
 import {
   addProjectMember,
   createProject,
@@ -14,6 +15,7 @@ import {
   type Project,
   type ProjectTask,
 } from "../projects/api";
+import { createTask, deleteTask, listTasks, updateTask, type Task as PersonalTask } from "../tasks/api";
 import { getDeadlineCountdown } from "../projects/deadline";
 import FriendsPanel from "./FriendsPanel";
 import "./ProjectLeaderDashboard.css";
@@ -32,10 +34,13 @@ const EMPTY_PROJECT: NewProject = {
 
 export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectLeaderDashboardProps) {
   const [projects, setProjects] = useState<Project[]>([]);
+  const [tasks, setTasks] = useState<PersonalTask[]>([]);
   const [draft, setDraft] = useState(EMPTY_PROJECT);
+  const [taskDraft, setTaskDraft] = useState("");
   const [error, setError] = useState("");
+  const [taskError, setTaskError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<"projects" | "friends">("projects");
+  const [view, setView] = useState<"projects" | "tasks" | "friends">("projects");
 
   useEffect(() => {
     let active = true;
@@ -48,6 +53,13 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
       })
       .finally(() => {
         if (active) setLoading(false);
+      });
+    listTasks()
+      .then((loadedTasks) => {
+        if (active) setTasks(loadedTasks.filter((task) => !task.is_project_task));
+      })
+      .catch((err: unknown) => {
+        if (active) setTaskError(err instanceof Error ? err.message : "Unable to load your tasks.");
       });
     return () => {
       active = false;
@@ -66,6 +78,51 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
     }
   }
 
+  async function submitPersonalTask(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const title = taskDraft.trim();
+    if (!title) return;
+    setTaskError("");
+    try {
+      const task = await createTask(title);
+      setTasks((current) => [...current, task]);
+      setTaskDraft("");
+    } catch (err) {
+      setTaskError(err instanceof Error ? err.message : "Unable to create the task.");
+    }
+  }
+
+  async function togglePersonalTask(task: PersonalTask, completed: boolean) {
+    setTaskError("");
+    try {
+      const updated = await updateTask(task.id, { completed });
+      if (updated.is_project_task && updated.project_id && updated.project_task_id) {
+        setProjects((current) => current.map((project) => project.id === updated.project_id
+          ? {
+            ...project,
+            tasks: project.tasks.map((item) => item.id === updated.project_task_id
+              ? { ...item, completed: updated.completed }
+              : item),
+          }
+          : project));
+      } else {
+        setTasks((current) => current.map((item) => item.id === updated.id ? updated : item));
+      }
+    } catch (err) {
+      setTaskError(err instanceof Error ? err.message : "Unable to update the task.");
+    }
+  }
+
+  async function removePersonalTask(task: PersonalTask) {
+    setTaskError("");
+    try {
+      await deleteTask(task.id);
+      setTasks((current) => current.filter((item) => item.id !== task.id));
+    } catch (err) {
+      setTaskError(err instanceof Error ? err.message : "Unable to delete the task.");
+    }
+  }
+
   function updateProjectState(projectId: string, update: (project: Project) => Project) {
     setError("");
     setProjects((current) => current.map((project) => project.id === projectId ? update(project) : project));
@@ -74,6 +131,22 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
   function showError(err: unknown) {
     setError(err instanceof Error ? err.message : "Unable to update the project.");
   }
+
+  const userId = getSession()?.user.id;
+  const myTasks = [
+    ...tasks,
+    ...projects.flatMap((project) => project.tasks
+      .filter((task) => userId !== undefined && task.assignee_id === userId)
+      .map((task) => ({
+        id: `project:${project.id}:${task.id}`,
+        title: task.title,
+        completed: task.completed,
+        is_project_task: true,
+        project_id: project.id,
+        project_task_id: task.id,
+        project_title: project.title,
+      }))),
+  ];
 
   return (
     <div className="projects">
@@ -92,6 +165,14 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
           <button
             type="button"
             className="projects__nav-item"
+            aria-current={view === "tasks" ? "page" : undefined}
+            onClick={() => setView("tasks")}
+          >
+            My Tasks
+          </button>
+          <button
+            type="button"
+            className="projects__nav-item"
             aria-current={view === "friends" ? "page" : undefined}
             onClick={() => setView("friends")}
           >
@@ -102,6 +183,66 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
           Sign out
         </button>
       </aside>
+
+      <main className="projects__main" id="my-tasks" hidden={view !== "tasks"}>
+        <header className="projects__header">
+          <div>
+            <p className="projects__eyebrow">Project leader</p>
+            <h1 className="projects__title">My Tasks</h1>
+          </div>
+        </header>
+        <section className="projects__panel" aria-labelledby="leader-tasks-heading">
+          <h2 id="leader-tasks-heading" className="projects__heading">My Tasks</h2>
+          {taskError && <p className="projects__error" role="alert">{taskError}</p>}
+          <form className="projects__inline-form" onSubmit={submitPersonalTask}>
+            <label className="projects__sr" htmlFor="leader-new-task">New task</label>
+            <input
+              id="leader-new-task"
+              maxLength={120}
+              placeholder="Add a task"
+              value={taskDraft}
+              onChange={(event) => setTaskDraft(event.target.value)}
+            />
+            <button type="submit" className="projects__button" disabled={!taskDraft.trim()}>
+              Add task
+            </button>
+          </form>
+          {myTasks.length === 0 ? (
+            <p className="projects__muted">No tasks for now.</p>
+          ) : (
+            <ul className="projects__task-list">
+              {myTasks.map((task) => (
+                <li key={task.id} data-completed={task.completed}>
+                  <div className="projects__task-row">
+                    <label className="dash-check">
+                      <input
+                        type="checkbox"
+                        checked={task.completed}
+                        onChange={(event) => void togglePersonalTask(task, event.target.checked)}
+                      />
+                      <span className="dash-check-box" aria-hidden="true" />
+                      <span className="dash-item-title">{task.title}</span>
+                      {task.is_project_task && task.project_title && (
+                        <span className="dash-item-project">Project: {task.project_title}</span>
+                      )}
+                    </label>
+                    {!task.is_project_task && (
+                      <button
+                        type="button"
+                        className="projects__button projects__button--danger"
+                        aria-label={`Delete ${task.title}`}
+                        onClick={() => void removePersonalTask(task)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
 
       <main className="projects__main" hidden={view !== "friends"}>
         <header className="projects__header">
@@ -184,7 +325,9 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
                 key={project.id}
                 project={project}
                 onProjectUpdate={updateProjectState}
-                onProjectDelete={(projectId) => setProjects((current) => current.filter((item) => item.id !== projectId))}
+                onProjectDelete={(projectId) => {
+                  setProjects((current) => current.filter((item) => item.id !== projectId));
+                }}
                 onError={showError}
               />
             ))
@@ -216,13 +359,6 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
   const [descriptionDraft, setDescriptionDraft] = useState(project.description);
   const [startDate, setStartDate] = useState(project.start_date);
   const [dueDate, setDueDate] = useState(project.due_date);
-
-  useEffect(() => {
-    setTitleDraft(project.title);
-    setDescriptionDraft(project.description);
-    setStartDate(project.start_date);
-    setDueDate(project.due_date);
-  }, [project.title, project.description, project.start_date, project.due_date]);
 
   function startEditingProjectDetails() {
     setTitleDraft(project.title);
@@ -281,7 +417,11 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
     setRemovingMemberId(memberId);
     try {
       const updated = await removeProjectMember(project.id, memberId);
-      onProjectUpdate(project.id, (current) => ({ ...current, members: updated.members }));
+      onProjectUpdate(project.id, (current) => ({
+        ...current,
+        members: updated.members,
+        tasks: updated.tasks,
+      }));
     } catch (err) {
       setMemberRemovalError(err instanceof Error ? err.message : "Unable to remove this member.");
     } finally {
@@ -368,6 +508,20 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
   async function toggleTask(task: ProjectTask, completed: boolean) {
     try {
       const updatedTask = await updateProjectTask(project.id, task.id, { completed });
+      onProjectUpdate(project.id, (current) => ({
+        ...current,
+        tasks: current.tasks.map((item) => item.id === updatedTask.id ? updatedTask : item),
+      }));
+    } catch (err) {
+      onError(err);
+    }
+  }
+
+  async function assignTask(task: ProjectTask, assigneeId: string) {
+    try {
+      const updatedTask = await updateProjectTask(project.id, task.id, {
+        assignee_id: assigneeId || null,
+      });
       onProjectUpdate(project.id, (current) => ({
         ...current,
         tasks: current.tasks.map((item) => item.id === updatedTask.id ? updatedTask : item),
@@ -600,6 +754,21 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
                       </button>
                     </div>
                   </div>
+                )}
+                {editingTaskId !== task.id && (
+                  <label className="projects__task-assignee">
+                    <span>Assigned to</span>
+                    <select
+                      aria-label={`Assign ${task.title} to a project member`}
+                      value={task.assignee_id ?? ""}
+                      onChange={(event) => void assignTask(task, event.target.value)}
+                    >
+                      <option value="">Unassigned</option>
+                      {project.members.map((member) => (
+                        <option key={member.id} value={member.id}>{member.username}</option>
+                      ))}
+                    </select>
+                  </label>
                 )}
               </li>
             ))}

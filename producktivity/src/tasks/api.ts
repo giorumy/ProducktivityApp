@@ -6,6 +6,10 @@ export interface Task {
   id: string;
   title: string;
   completed: boolean;
+  is_project_task?: boolean;
+  project_id?: string;
+  project_task_id?: string;
+  project_title?: string;
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
