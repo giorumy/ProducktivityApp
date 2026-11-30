@@ -4,6 +4,8 @@ export interface Task {
   id: string;
   title: string;
   completed: boolean;
+  /** Set by the AI when the task is created (5-50) */
+  points: number;
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {

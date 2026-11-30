@@ -8,12 +8,14 @@ import ProjectLeaderDashboard from "./ProjectLeaderDashboard";
 import FriendsPanel from "./FriendsPanel";
 import ProfilePage from "./ProfilePage";
 import PetCompanion from "../pets/PetCompanion";
+import TaskPoints, { DEFAULT_TASK_POINTS } from "../components/TaskPoints";
 import "./Dashboard.css";
 
 export interface Task {
   id: string;
   title: string;
   completed: boolean;
+  points?: number;
 }
 
 interface DashboardProps {
@@ -40,7 +42,6 @@ const TAB_TITLES: Record<DashboardTab, string> = {
 };
 
 const APP_NAME = "Producktivity";
-const POINTS_PER_GOAL = 10; //temporary point value; replace with backend values
 const UNDO_WINDOW_MS = 5000;
 
 export default function Dashboard({
@@ -70,6 +71,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
   const [tasksLoaded, setTasksLoaded] = useState(false);
   const [projectError, setProjectError] = useState("");
   const [draft, setDraft] = useState("");
+  const [adding, setAdding] = useState(false);
   const [removed, setRemoved] = useState<RemovedTask | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
@@ -103,7 +105,10 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
 
   const completedCount = tasks.filter((g) => g.completed).length;
   const percent = tasks.length === 0 ? 0 : Math.round((completedCount / tasks.length) * 100);
-  const points = completedCount * POINTS_PER_GOAL;
+  // Each task's points come from the AI when it's created
+  const points = tasks
+    .filter((task) => task.completed)
+    .reduce((total, task) => total + (task.points ?? DEFAULT_TASK_POINTS), 0);
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     const index = TAB_ORDER.indexOf(activeTab);
@@ -130,11 +135,13 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
   function addTask(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const title = draft.trim();
-    if (!title) return;
+    if (!title || adding) return;
     setDraft("");
+    setAdding(true);
     createTask(title)
       .then((task) => setTasks((prev) => [...prev, task]))
-      .catch(() => setDraft(title));
+      .catch(() => setDraft(title))
+      .finally(() => setAdding(false));
   }
 
   function toggleTask(id: string) {
@@ -383,6 +390,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
                               <span className="dash-check-box" aria-hidden="true" />
                               <span className="dash-item-title">{task.title}</span>
                             </label>
+                            <TaskPoints points={task.points} />
                           </li>
                         ))}
                       </ul>
@@ -433,8 +441,8 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
               onChange={(e) => setDraft(e.target.value)}
               autoComplete="off"
             />
-            <button type="submit" className="dash-btn dash-btn-primary" disabled={!draft.trim()}>
-              Add task
+            <button type="submit" className="dash-btn dash-btn-primary" disabled={!draft.trim() || adding}>
+              {adding ? "Scoring…" : "Add task"}
             </button>
           </form>
 
@@ -487,6 +495,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
                           <span className="dash-check-box" aria-hidden="true" />
                           <span className="dash-item-title">{task.title}</span>
                         </label>
+                        <TaskPoints points={task.points} />
                         <div style={{ display: "flex", gap: "4px" }}>
                           <button
                             type="button"

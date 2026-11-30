@@ -16,5 +16,7 @@ def client():
     # In-memory fake MongoDB, so tests never touch Atlas
     fake_db = mongomock.MongoClient().db
     app = create_app(fake_db)
+    # Never call the real Gemini API from tests
+    app.config["POINTS_ESTIMATOR"] = lambda title: 10
     app.config["TESTING"] = True
     return app.test_client()

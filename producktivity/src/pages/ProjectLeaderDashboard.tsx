@@ -19,6 +19,7 @@ import type { User } from "../auth/api";
 import FriendsPanel from "./FriendsPanel";
 import ProfilePage from "./ProfilePage";
 import "./ProjectLeaderDashboard.css";
+import TaskPoints from "../components/TaskPoints";
 
 interface ProjectLeaderDashboardProps {
   onSignOut: () => void;
@@ -229,6 +230,7 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
   const [memberRemovalError, setMemberRemovalError] = useState("");
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [taskDraft, setTaskDraft] = useState("");
+  const [addingTask, setAddingTask] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [taskTitleDraft, setTaskTitleDraft] = useState("");
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
@@ -312,12 +314,16 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
 
   async function submitTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (addingTask) return;
+    setAddingTask(true);
     try {
       const task = await createProjectTask(project.id, taskDraft);
       onProjectUpdate(project.id, (current) => ({ ...current, tasks: [...current.tasks, task] }));
       setTaskDraft("");
     } catch (err) {
       onError(err);
+    } finally {
+      setAddingTask(false);
     }
   }
 
@@ -606,6 +612,7 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
                       <span className="dash-check-box" aria-hidden="true" />
                       <span className="dash-item-title">{task.title}</span>
                     </label>
+                    <TaskPoints points={task.points} />
                     <div className="projects__task-actions">
                       <button type="button" className="projects__button" onClick={() => startEditingTask(task)}>
                         Edit
@@ -635,8 +642,8 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
             placeholder="Add a task"
             onChange={(event) => setTaskDraft(event.target.value)}
           />
-          <button type="submit" className="projects__button" disabled={!taskDraft.trim()}>
-            Add task
+          <button type="submit" className="projects__button" disabled={!taskDraft.trim() || addingTask}>
+            {addingTask ? "Scoring…" : "Add task"}
           </button>
         </form>
       </div>
