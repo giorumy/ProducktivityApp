@@ -16,6 +16,7 @@ import {
   type SearchResult,
 } from "../friends/api";
 import Duck from "../pets/Duck";
+import Avatar from "../components/Avatar";
 import "./FriendsPanel.css";
 
 const ROLE_LABEL = { member: "Member", project_leader: "Project leader" } as const;
@@ -106,12 +107,22 @@ export default function FriendsPanel() {
         <button type="button" className="friends__link" onClick={() => setProfile(null)}>
           ← Back to friends
         </button>
-        <div className="friends__card">
-          <p className="friends__eyebrow">{ROLE_LABEL[profile.role] ?? "Member"}</p>
-          <h2 className="friends__name">{profile.username}</h2>
-          <p className="friends__muted">
-            Friends since {new Date(profile.friends_since).toLocaleDateString()}
-          </p>
+        <div className="friends__card friends__profile-head">
+          <Avatar
+            name={profile.display_name || profile.username}
+            color={profile.avatar_color}
+            photo={profile.photo}
+            size={88}
+          />
+          <div className="friends__profile-text">
+            <p className="friends__eyebrow">{ROLE_LABEL[profile.role] ?? "Member"}</p>
+            <h2 className="friends__name">{profile.display_name || profile.username}</h2>
+            {profile.display_name && <p className="friends__muted">@{profile.username}</p>}
+            {profile.bio && <p className="friends__bio">{profile.bio}</p>}
+            <p className="friends__muted">
+              Friends since {new Date(profile.friends_since).toLocaleDateString()}
+            </p>
+          </div>
         </div>
 
         <div className="friends__card">
@@ -266,8 +277,13 @@ export default function FriendsPanel() {
           <ul className="friends__list">
             {friends.map((friend) => (
               <li key={friend.id} className="friends__row">
-                <button type="button" className="friends__link" onClick={() => void openProfile(friend.id)}>
-                  {friend.username}
+                <button
+                  type="button"
+                  className="friends__link friends__person"
+                  onClick={() => void openProfile(friend.id)}
+                >
+                  <Avatar name={friend.display_name || friend.username} color={friend.avatar_color} size={36} />
+                  <span>{friend.display_name || friend.username}</span>
                 </button>
                 <button
                   type="button"
