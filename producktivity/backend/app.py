@@ -12,7 +12,6 @@ from pymongo import ReturnDocument
 from auth import auth_bp
 from friends import friends_bp
 from pets import pets_bp
-from profiles import profile_bp
 
 
 def create_app(database=None):
@@ -39,7 +38,6 @@ def create_app(database=None):
     app.register_blueprint(auth_bp)
     app.register_blueprint(friends_bp)
     app.register_blueprint(pets_bp)
-    app.register_blueprint(profile_bp)
 
     def authenticated_user():
         authorization = request.headers.get("Authorization", "")

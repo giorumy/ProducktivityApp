@@ -8,9 +8,6 @@ export interface PublicUser {
   id: string;
   username: string;
   role: UserRole;
-  // Profile fields; empty or the default color until the user edits their profile
-  display_name?: string;
-  avatar_color?: string;
 }
 
 export interface SearchResult extends PublicUser {
@@ -49,8 +46,6 @@ export interface Pet {
 }
 
 export interface FriendProfile extends PublicUser {
-  bio?: string;
-  photo?: string | null;
   friends_since: string;
   projects: FriendProject[];
   pets: Pet[];

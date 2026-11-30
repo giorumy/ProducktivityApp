@@ -15,15 +15,12 @@ import {
   type ProjectTask,
 } from "../projects/api";
 import { getDeadlineCountdown } from "../projects/deadline";
-import type { User } from "../auth/api";
 import FriendsPanel from "./FriendsPanel";
-import ProfilePage from "./ProfilePage";
 import "./ProjectLeaderDashboard.css";
 
 interface ProjectLeaderDashboardProps {
   onSignOut: () => void;
   username?: string;
-  onAccountChange?: (user: User) => void;
 }
 
 const EMPTY_PROJECT: NewProject = {
@@ -33,12 +30,12 @@ const EMPTY_PROJECT: NewProject = {
   due_date: "",
 };
 
-export default function ProjectLeaderDashboard({ onSignOut, username, onAccountChange }: ProjectLeaderDashboardProps) {
+export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectLeaderDashboardProps) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [draft, setDraft] = useState(EMPTY_PROJECT);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<"projects" | "friends" | "profile">("projects");
+  const [view, setView] = useState<"projects" | "friends">("projects");
 
   useEffect(() => {
     let active = true;
@@ -100,14 +97,6 @@ export default function ProjectLeaderDashboard({ onSignOut, username, onAccountC
           >
             Friends
           </button>
-          <button
-            type="button"
-            className="projects__nav-item"
-            aria-current={view === "profile" ? "page" : undefined}
-            onClick={() => setView("profile")}
-          >
-            Profile
-          </button>
         </nav>
         <button type="button" className="projects__button projects__button--quiet projects__signout" onClick={onSignOut}>
           Sign out
@@ -122,16 +111,6 @@ export default function ProjectLeaderDashboard({ onSignOut, username, onAccountC
           </div>
         </header>
         <FriendsPanel />
-      </main>
-
-      <main className="projects__main" hidden={view !== "profile"}>
-        <header className="projects__header">
-          <div>
-            <p className="projects__eyebrow">Project leader</p>
-            <h1 className="projects__title">Profile &amp; settings</h1>
-          </div>
-        </header>
-        {view === "profile" && <ProfilePage onAccountChange={onAccountChange} />}
       </main>
 
       <main className="projects__main" id="my-projects" hidden={view !== "projects"}>

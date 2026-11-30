@@ -15,7 +15,6 @@ function App() {
     <Dashboard
       username={session.user.username}
       role={session.user.role}
-      onAccountChange={(user) => setSession({ ...session, user })}
       onSignOut={() => {
         clearSession();
         setSession(null);
