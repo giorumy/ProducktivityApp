@@ -1,0 +1,280 @@
+.dash-stage[data-slot="pet-companion"] {
+  position: relative;
+  overflow: hidden;
+  background: #dff1ee;
+}
+
+.pet {
+  --pet-text-soft: #35494a;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-height: 29rem;
+  box-sizing: border-box;
+  padding: 1.25rem;
+  text-align: center;
+}
+
+.pet-float {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 11rem;
+}
+
+.pet-duckwrap {
+  position: relative;
+  width: 11rem;
+  max-width: 60%;
+}
+
+.pet-duck {
+  position: relative;
+  z-index: 1;
+}
+
+.pet-duckwrap::after {
+  content: "";
+  position: absolute;
+  right: 2%;
+  bottom: -3%;
+  left: 2%;
+  z-index: 2;
+  height: 20%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 35%, rgba(196, 236, 233, 0.9), rgba(122, 190, 192, 0.6) 68%, transparent 72%);
+  pointer-events: none;
+}
+
+.pet-duckwrap::before {
+  content: "";
+  position: absolute;
+  right: -12%;
+  bottom: -9%;
+  left: -12%;
+  height: 26%;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  border-radius: 50%;
+  animation: pet-ripple 3.6s ease-out infinite;
+}
+
+@keyframes pet-ripple {
+  from { opacity: 0.8; transform: scale(0.7); }
+  to { opacity: 0; transform: scale(1.2); }
+}
+
+.pet-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(22rem, 100%);
+  box-sizing: border-box;
+  padding: 1rem 1.25rem;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 18px;
+  background: rgba(247, 250, 248, 0.82);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 10px 28px rgba(26, 43, 44, 0.12);
+}
+
+.pet-name {
+  margin: 0;
+  font-family: "Fredoka", sans-serif;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.pet-meta {
+  margin: 0;
+  color: var(--pet-text-soft);
+  font-size: 1rem;
+}
+
+.pet-badge {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0.1rem 0.7rem;
+  border-radius: 999px;
+  background: var(--pond);
+  color: var(--paper);
+  font-family: "Fredoka", sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.pet-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: min(18rem, 100%);
+}
+
+.pet-bar {
+  height: 0.75rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(31, 94, 99, 0.15);
+}
+
+.pet-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--pond);
+  transform-origin: left center;
+  transition: transform 450ms var(--ease);
+  will-change: transform;
+}
+
+.pet-levelup {
+  margin: 0;
+  min-height: 1.45em;
+  color: var(--pond);
+  font-weight: 700;
+}
+
+.pet-error {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid var(--danger);
+  border-radius: 4px;
+  background: #fbeceb;
+  color: var(--danger);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.pet-field {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  width: min(18rem, 100%);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pet-field .dash-input {
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.pet-legend {
+  padding: 0;
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.pet-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.pet-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  cursor: pointer;
+}
+
+.pet-swatch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pet-swatch-dot {
+  width: 1.9rem;
+  height: 1.9rem;
+  box-sizing: border-box;
+  border: 2px solid rgba(26, 43, 44, 0.3);
+  border-radius: 50%;
+  transition: transform 100ms ease-out, box-shadow 120ms ease-out;
+}
+
+.pet-swatch:active .pet-swatch-dot {
+  transform: scale(0.92);
+}
+
+.pet-swatch input:checked + .pet-swatch-dot {
+  box-shadow: 0 0 0 3px var(--shallows), 0 0 0 5px var(--pond);
+}
+
+.pet-swatch input:focus-visible + .pet-swatch-dot {
+  outline: 3px solid var(--bill);
+  outline-offset: 5px;
+}
+
+.pet-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pet-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-duckwrap::before {
+    animation: none;
+    opacity: 0.5;
+  }
+  .pet-bar-fill {
+    transition: none;
+  }
+  .pet-swatch-dot {
+    transition: box-shadow 120ms ease-out;
+  }
+  .pet-swatch:active .pet-swatch-dot {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .pet-card {
+    background: var(--paper);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .pet-card {
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .pet {
+    --pet-text-soft: var(--ink);
+  }
+  .pet-bar {
+    border: 2px solid var(--ink);
+  }
+}

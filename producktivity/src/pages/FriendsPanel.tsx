@@ -15,6 +15,7 @@ import {
   type PublicUser,
   type SearchResult,
 } from "../friends/api";
+import Duck from "../pets/Duck";
 import "./FriendsPanel.css";
 
 const ROLE_LABEL = { member: "Member", project_leader: "Project leader" } as const;
@@ -121,8 +122,19 @@ export default function FriendsPanel() {
             <ul className="friends__pets">
               {profile.pets.map((pet) => (
                 <li key={pet.id} className="friends__pet">
-                  <span className="friends__pet-name">{pet.name ?? "Unnamed pet"}</span>
-                  {pet.type && <span className="friends__muted">{String(pet.type)}</span>}
+                  <Duck className="friends__pet-duck" color={pet.color} mood={pet.mood} decorative />
+                  <span className="friends__pet-text">
+                    <span className="friends__pet-name">{pet.name ?? "Unnamed pet"}</span>
+                    {pet.level !== undefined || pet.mood ? (
+                      <span className="friends__muted">
+                        {[pet.level !== undefined && `Level ${pet.level}`, pet.mood && `Feeling ${pet.mood}`]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    ) : (
+                      pet.type && <span className="friends__muted">{String(pet.type)}</span>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>

@@ -34,11 +34,14 @@ export interface FriendProject {
   tasks_total: number;
 }
 
-// Pets are built by another part of the app; show whatever fields they have.
+// Pets come from the "pets" collection; show whatever fields they have.
 export interface Pet {
   id: string;
   name?: string;
   type?: string;
+  color?: string;
+  level?: number;
+  mood?: string;
   [field: string]: unknown;
 }
 
