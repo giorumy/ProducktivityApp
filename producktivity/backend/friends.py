@@ -8,7 +8,7 @@
   POST   /api/friends/requests/<id>/decline     -> { status: "declined" }
   DELETE /api/friends/requests/<id>             -> { status: "cancelled" } (sender only)
   DELETE /api/friends/<user_id>                 -> { status: "removed" }
-  GET    /api/friends/<user_id>                 -> friend's profile: bio, photo, projects with progress and pets
+  GET    /api/friends/<user_id>                 -> friend's profile: projects with progress and pets
 
 A friendship is one document in the "friendships" collection:
   { pair, requester_id, recipient_id, status: "pending" | "accepted", created_at }
@@ -64,14 +64,7 @@ def pair_key(a, b):
 
 
 def public_user(doc):
-    return {
-        "id": str(doc["_id"]),
-        "username": doc["username"],
-        "role": doc.get("role", "member"),
-        # Profile fields from profile.py; the photo is only sent with a full profile
-        "display_name": doc.get("display_name") or "",
-        "avatar_color": doc.get("avatar_color") or "#1f5e63",
-    }
+    return {"id": str(doc["_id"]), "username": doc["username"], "role": doc.get("role", "member")}
 
 
 def friendship_between(a, b):
@@ -303,8 +296,6 @@ def friend_profile(user, friend_id):
     pets = [serialize_pet(p) for p in db().pets.find({"owner_id": friend_id})]
     return {
         **public_user(friend),
-        "bio": friend.get("bio") or "",
-        "photo": friend.get("photo"),
         "friends_since": (friendship.get("accepted_at") or friendship["created_at"]).isoformat(),
         "projects": projects,
         "pets": pets,
