@@ -238,3 +238,43 @@
   border-radius: 999px;
   background: var(--pond-light);
 }
+
+/* ---------- Profile fields (avatar, display name, bio) ---------- */
+.friends__profile-head {
+  flex-direction: row;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.friends__profile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.friends__bio {
+  margin: 0.2rem 0;
+  overflow-wrap: anywhere;
+}
+
+.friends__person {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+@media (max-width: 640px) {
+  .friends__profile-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.friends__person {
+  text-decoration: none;
+}
+
+.friends__person span:last-child {
+  text-decoration: underline;
+}
