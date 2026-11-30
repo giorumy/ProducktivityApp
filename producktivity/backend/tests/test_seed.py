@@ -31,3 +31,20 @@ def test_seed_never_touches_real_users(client):
 
     assert db.users.count_documents({}) == 1
     assert db.users.find_one({"username": "real_user"}) is not None
+
+
+def test_every_dummy_user_has_a_duck_that_is_removed_with_them(client):
+    db = client.application.config["DB"]
+    client.post("/api/auth/signup", json={"username": "real_user", "email": "real@example.com", "password": "duckpond123"})
+    real_id = str(db.users.find_one({"username": "real_user"})["_id"])
+    db.pets.insert_one({"owner_id": real_id, "type": "duck", "name": "Mine", "color": "yellow", "points": 0,
+                        "level": 1, "mood": "happy"})
+
+    seed(db)
+    assert db.pets.count_documents({"seed": True}) == 40
+    pet = db.pets.find_one({"seed": True})
+    assert isinstance(pet["owner_id"], str) and pet["level"] >= 1
+
+    remove_seed_data(db)
+    assert db.pets.count_documents({}) == 1
+    assert db.pets.find_one({"owner_id": real_id}) is not None

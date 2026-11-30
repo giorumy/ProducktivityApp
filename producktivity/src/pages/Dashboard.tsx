@@ -6,6 +6,7 @@ import { getDeadlineCountdown } from "../projects/deadline";
 import type { UserRole } from "../auth/api";
 import ProjectLeaderDashboard from "./ProjectLeaderDashboard";
 import FriendsPanel from "./FriendsPanel";
+import PetCompanion from "../pets/PetCompanion";
 import "./Dashboard.css";
 
 export interface Task {
@@ -50,6 +51,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
   const [activeTab, setActiveTab] = useState<DashboardTab>("tasks");
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [tasksLoaded, setTasksLoaded] = useState(false);
   const [projectError, setProjectError] = useState("");
   const [draft, setDraft] = useState("");
   const [removed, setRemoved] = useState<RemovedTask | null>(null);
@@ -64,7 +66,9 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
     let active = true;
     listTasks()
       .then((loadedTasks) => {
-        if (active) setTasks(loadedTasks);
+        if (!active) return;
+        setTasks(loadedTasks);
+        setTasksLoaded(true);
       })
       .catch(() => {});
     listProjects()
@@ -260,7 +264,10 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
         </header>
 
         {activeTab === "tasks" && (
-          <section className="dash-stage" aria-label="Pet companion" data-slot="pet-companion" />
+          <section className="dash-stage" aria-label="Pet companion" data-slot="pet-companion">
+            {/* Points are only sent once the tasks have loaded, so the duck never sees a temporary 0 */}
+            <PetCompanion points={tasksLoaded ? points : null} />
+          </section>
         )}
 
         {activeTab === "friends" && (

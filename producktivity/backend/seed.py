@@ -15,6 +15,8 @@ from datetime import date, datetime, timedelta, timezone
 
 from werkzeug.security import generate_password_hash
 
+from pets import COLORS, PET_TYPE, level_for_points, mood_for
+
 PASSWORD = "duckpond123"
 FIRST = ["maya", "leo", "sofia", "noah", "amara", "lucas", "zara", "ethan", "lina", "omar_b",
          "chloe", "mateo", "aisha", "liam", "nina", "kai", "elena", "jonah", "rosa", "yusuf",
@@ -35,6 +37,8 @@ PROJECTS = [
     ("Mobile App Prototype", "Design screens and test them with users."),
     ("Thesis Literature Review", "Read and summarize 30 papers."),
 ]
+PET_NAMES = ["Quackers", "Waddles", "Puddle", "Biscuit", "Nugget", "Bubbles", "Sunny", "Pip", "Mochi", "Dilly",
+             "Pebbles", "Clementine", "Ducky", "Noodle", "Marshmallow", "Pancake", "Squeak", "Toast", "Pudding", "Fluff"]
 TASKS = ["Write the outline", "Meet with the team", "Draft the first version", "Review feedback",
          "Fix open issues", "Write tests", "Prepare slides", "Practice the demo", "Read chapter notes",
          "Make a schedule", "Collect data", "Final check before submitting"]
@@ -57,6 +61,29 @@ def make_users(rng):
             "seed": True,
         })
     return users
+
+
+def make_pets(rng, users):
+    """One duck per dummy user, so every friend profile has a pet to show."""
+    now = datetime.now(timezone.utc)
+    pets = []
+    for user in users:
+        points = rng.randint(0, 700)
+        last_points_at = now - timedelta(hours=rng.randint(1, 240))
+        pets.append({
+            "owner_id": str(user["_id"]),
+            "type": PET_TYPE,
+            "name": rng.choice(PET_NAMES),
+            "color": rng.choice(COLORS),
+            "points": points,
+            "level": level_for_points(points),
+            "mood": mood_for(last_points_at, now),
+            "last_points_at": last_points_at,
+            "created_at": user["created_at"],
+            "updated_at": now,
+            "seed": True,
+        })
+    return pets
 
 
 def make_projects(rng, users):
@@ -120,6 +147,7 @@ def remove_seed_data(db):
             "$or": [{"seed": True}, {"requester_id": {"$in": seed_ids}}, {"recipient_id": {"$in": seed_ids}}],
         }).deleted_count,
         "projects": db.projects.delete_many({"seed": True}).deleted_count,
+        "pets": db.pets.delete_many({"$or": [{"seed": True}, {"owner_id": {"$in": seed_ids}}]}).deleted_count,
         "users": db.users.delete_many({"seed": True}).deleted_count,
     }
     # Take dummy users out of any real projects they were added to
@@ -143,6 +171,9 @@ def seed(db, rng_seed=42):
     db.projects.insert_many(projects)
     friendships = make_friendships(rng, users)
     db.friendships.insert_many(friendships)
+    pets = make_pets(rng, users)  # last, so the other dummy data stays exactly as before
+    if pets:
+        db.pets.insert_many(pets)
 
     task_count = sum(len(p["tasks"]) for p in projects)
     return {
@@ -150,7 +181,8 @@ def seed(db, rng_seed=42):
         "projects": len(projects),
         "project_tasks": task_count,
         "friendships": len(friendships),
-        "total": len(users) + len(projects) + task_count + len(friendships),
+        "pets": len(pets),
+        "total": len(users) + len(projects) + task_count + len(friendships) + len(pets),
     }
 
 
