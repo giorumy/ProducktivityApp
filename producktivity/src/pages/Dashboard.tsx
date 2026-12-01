@@ -72,6 +72,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
   const [activeTab, setActiveTab] = useState<DashboardTab>("tasks");
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [projects, setProjects] = useState<Project[]>([]);
+  const currentUserId = getSession()?.user.id ?? null;
   const [tasksLoaded, setTasksLoaded] = useState(false);
   const [projectError, setProjectError] = useState("");
   const [draft, setDraft] = useState("");
@@ -550,28 +551,28 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
                             <span className="dash-item-project">Project: {task.project_title}</span>
                           )}
                         </label>
-                        {<TaskPoints points={task.points} />
+                        <TaskPoints points={task.points} />
 
-{!task.is_project_task && (
-  <div style={{ display: "flex", gap: "4px" }}>
-    <button
-      type="button"
-      className="dash-btn dash-btn-quiet"
-      onClick={() => startEdit(task)}
-      aria-label={`Edit ${task.title}`}
-    >
-      Edit
-    </button>
-    <button
-      type="button"
-      className="dash-btn dash-btn-quiet"
-      onClick={() => removeTask(task.id)}
-      aria-label={`Delete ${task.title}`}
-    >
-      Delete
-    </button>
-  </div>
-)}
+                        {!task.is_project_task && (
+                          <div style={{ display: "flex", gap: "4px" }}>
+                            <button
+                              type="button"
+                              className="dash-btn dash-btn-quiet"
+                              onClick={() => startEdit(task)}
+                              aria-label={`Edit ${task.title}`}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="dash-btn dash-btn-quiet"
+                              onClick={() => removeTask(task.id)}
+                              aria-label={`Delete ${task.title}`}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        )}
                       </>
                     )}
                   </li>

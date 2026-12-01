@@ -21,7 +21,7 @@ import type { User } from "../auth/api";
 import FriendsPanel from "./FriendsPanel";
 import ProfilePage from "./ProfilePage";
 import "./ProjectLeaderDashboard.css";
-import TaskPoints from "../components/TaskPoints";
+import TaskPoints, { DEFAULT_TASK_POINTS } from "../components/TaskPoints";
 
 interface ProjectLeaderDashboardProps {
   onSignOut: () => void;
@@ -44,7 +44,7 @@ export default function ProjectLeaderDashboard({ onSignOut, username, onAccountC
   const [error, setError] = useState("");
   const [taskError, setTaskError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<"projects" | "friends" | "profile">("projects");
+  const [view, setView] = useState<"projects" | "tasks" | "friends" | "profile">("projects");
 
   useEffect(() => {
     let active = true;
@@ -149,6 +149,7 @@ export default function ProjectLeaderDashboard({ onSignOut, username, onAccountC
         project_id: project.id,
         project_task_id: task.id,
         project_title: project.title,
+        points: task.points ?? DEFAULT_TASK_POINTS,
       }))),
   ];
 
