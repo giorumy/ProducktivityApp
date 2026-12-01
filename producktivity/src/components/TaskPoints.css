@@ -1,0 +1,24 @@
+.task-points {
+  flex: none;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  color: #6b4208;
+  background: #fdebc8;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+[data-done="true"] .task-points {
+  opacity: 0.6;
+}
+
+.task-points__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

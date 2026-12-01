@@ -3,15 +3,19 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { createTask, deleteTask, listTasks, updateTask } from "../tasks/api";
 import { listProjects, updateProjectTask, type Project, type ProjectTask } from "../projects/api";
 import { getDeadlineCountdown } from "../projects/deadline";
-import type { UserRole } from "../auth/api";
+import type { User, UserRole } from "../auth/api";
 import ProjectLeaderDashboard from "./ProjectLeaderDashboard";
 import FriendsPanel from "./FriendsPanel";
+import ProfilePage from "./ProfilePage";
+import PetCompanion from "../pets/PetCompanion";
+import TaskPoints, { DEFAULT_TASK_POINTS } from "../components/TaskPoints";
 import "./Dashboard.css";
 
 export interface Task {
   id: string;
   title: string;
   completed: boolean;
+  points?: number;
 }
 
 interface DashboardProps {
@@ -19,6 +23,7 @@ interface DashboardProps {
   username?: string;
   role?: UserRole;
   initialTasks?: Task[];
+  onAccountChange?: (user: User) => void;
 }
 
 interface RemovedTask {
@@ -26,32 +31,47 @@ interface RemovedTask {
   index: number;
 }
 
-type DashboardTab = "tasks" | "projects" | "friends";
+type DashboardTab = "tasks" | "projects" | "friends" | "profile";
 
-const TAB_ORDER: DashboardTab[] = ["tasks", "projects", "friends"];
+const TAB_ORDER: DashboardTab[] = ["tasks", "projects", "friends", "profile"];
 const TAB_TITLES: Record<DashboardTab, string> = {
   tasks: "My Tasks",
   projects: "My Projects",
   friends: "Friends",
+  profile: "Profile & settings",
 };
 
 const APP_NAME = "Producktivity";
-const POINTS_PER_GOAL = 10; //temporary point value; replace with backend values
 const UNDO_WINDOW_MS = 5000;
 
-export default function Dashboard({ onSignOut, username, role = "member", initialTasks = [] }: DashboardProps) {
+export default function Dashboard({
+  onSignOut,
+  username,
+  role = "member",
+  initialTasks = [],
+  onAccountChange,
+}: DashboardProps) {
   if (role === "project_leader") {
-    return <ProjectLeaderDashboard onSignOut={onSignOut} username={username} />;
+    return <ProjectLeaderDashboard onSignOut={onSignOut} username={username} onAccountChange={onAccountChange} />;
   }
-  return <TasksDashboard onSignOut={onSignOut} username={username} initialTasks={initialTasks} />;
+  return (
+    <TasksDashboard
+      onSignOut={onSignOut}
+      username={username}
+      initialTasks={initialTasks}
+      onAccountChange={onAccountChange}
+    />
+  );
 }
 
-function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<DashboardProps, "role">) {
+function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChange }: Omit<DashboardProps, "role">) {
   const [activeTab, setActiveTab] = useState<DashboardTab>("tasks");
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [tasksLoaded, setTasksLoaded] = useState(false);
   const [projectError, setProjectError] = useState("");
   const [draft, setDraft] = useState("");
+  const [adding, setAdding] = useState(false);
   const [removed, setRemoved] = useState<RemovedTask | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
@@ -59,12 +79,15 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
   const tasksTabRef = useRef<HTMLButtonElement>(null);
   const projectsTabRef = useRef<HTMLButtonElement>(null);
   const friendsTabRef = useRef<HTMLButtonElement>(null);
+  const profileTabRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let active = true;
     listTasks()
       .then((loadedTasks) => {
-        if (active) setTasks(loadedTasks);
+        if (!active) return;
+        setTasks(loadedTasks);
+        setTasksLoaded(true);
       })
       .catch(() => {});
     listProjects()
@@ -82,7 +105,10 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
 
   const completedCount = tasks.filter((g) => g.completed).length;
   const percent = tasks.length === 0 ? 0 : Math.round((completedCount / tasks.length) * 100);
-  const points = completedCount * POINTS_PER_GOAL;
+  // Each task's points come from the AI when it's created
+  const points = tasks
+    .filter((task) => task.completed)
+    .reduce((total, task) => total + (task.points ?? DEFAULT_TASK_POINTS), 0);
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     const index = TAB_ORDER.indexOf(activeTab);
@@ -100,7 +126,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
     }
     event.preventDefault();
     setActiveTab(nextTab);
-    const refs = { tasks: tasksTabRef, projects: projectsTabRef, friends: friendsTabRef };
+    const refs = { tasks: tasksTabRef, projects: projectsTabRef, friends: friendsTabRef, profile: profileTabRef };
     refs[nextTab].current?.focus();
   }
 
@@ -109,11 +135,13 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
   function addTask(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const title = draft.trim();
-    if (!title) return;
+    if (!title || adding) return;
     setDraft("");
+    setAdding(true);
     createTask(title)
       .then((task) => setTasks((prev) => [...prev, task]))
-      .catch(() => setDraft(title));
+      .catch(() => setDraft(title))
+      .finally(() => setAdding(false));
   }
 
   function toggleTask(id: string) {
@@ -243,6 +271,20 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
           >
             Friends
           </button>
+          <button
+            ref={profileTabRef}
+            id="tab-profile"
+            type="button"
+            role="tab"
+            className="dash-nav-item"
+            aria-selected={activeTab === "profile"}
+            aria-controls="profile"
+            tabIndex={activeTab === "profile" ? 0 : -1}
+            onClick={() => setActiveTab("profile")}
+            onKeyDown={handleTabKeyDown}
+          >
+            Profile
+          </button>
         </nav>
         <button type="button" className="dash-btn dash-btn-quiet dash-signout" onClick={onSignOut}>
           Sign out
@@ -260,12 +302,21 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
         </header>
 
         {activeTab === "tasks" && (
-          <section className="dash-stage" aria-label="Pet companion" data-slot="pet-companion" />
+          <section className="dash-stage" aria-label="Pet companion" data-slot="pet-companion">
+            {/* Points are only sent once the tasks have loaded, so the duck never sees a temporary 0 */}
+            <PetCompanion points={tasksLoaded ? points : null} />
+          </section>
         )}
 
         {activeTab === "friends" && (
           <div id="friends" role="tabpanel" aria-labelledby="tab-friends">
             <FriendsPanel />
+          </div>
+        )}
+
+        {activeTab === "profile" && (
+          <div id="profile" role="tabpanel" aria-labelledby="tab-profile">
+            <ProfilePage onAccountChange={onAccountChange} />
           </div>
         )}
 
@@ -339,6 +390,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
                               <span className="dash-check-box" aria-hidden="true" />
                               <span className="dash-item-title">{task.title}</span>
                             </label>
+                            <TaskPoints points={task.points} />
                           </li>
                         ))}
                       </ul>
@@ -389,8 +441,8 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
               onChange={(e) => setDraft(e.target.value)}
               autoComplete="off"
             />
-            <button type="submit" className="dash-btn dash-btn-primary" disabled={!draft.trim()}>
-              Add task
+            <button type="submit" className="dash-btn dash-btn-primary" disabled={!draft.trim() || adding}>
+              {adding ? "Scoring…" : "Add task"}
             </button>
           </form>
 
@@ -443,6 +495,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [] }: Omit<Dashboa
                           <span className="dash-check-box" aria-hidden="true" />
                           <span className="dash-item-title">{task.title}</span>
                         </label>
+                        <TaskPoints points={task.points} />
                         <div style={{ display: "flex", gap: "4px" }}>
                           <button
                             type="button"

@@ -8,6 +8,9 @@ export interface PublicUser {
   id: string;
   username: string;
   role: UserRole;
+  // Profile fields; empty or the default color until the user edits their profile
+  display_name?: string;
+  avatar_color?: string;
 }
 
 export interface SearchResult extends PublicUser {
@@ -34,15 +37,20 @@ export interface FriendProject {
   tasks_total: number;
 }
 
-// Pets are built by another part of the app; show whatever fields they have.
+// Pets come from the "pets" collection; show whatever fields they have.
 export interface Pet {
   id: string;
   name?: string;
   type?: string;
+  color?: string;
+  level?: number;
+  mood?: string;
   [field: string]: unknown;
 }
 
 export interface FriendProfile extends PublicUser {
+  bio?: string;
+  photo?: string | null;
   friends_since: string;
   projects: FriendProject[];
   pets: Pet[];

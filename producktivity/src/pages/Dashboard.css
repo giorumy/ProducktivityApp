@@ -439,10 +439,14 @@
 }
 
 .dash-project-tasks li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   padding: 0.35rem 0;
 }
 
 .dash-project-tasks label {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 0.65rem;
@@ -510,7 +514,7 @@
 
 @media (max-width: 800px) {
   .dash {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .dash-sidebar {
@@ -526,13 +530,30 @@
     display: none;
   }
 
+  /* Brand and sign out on the first row, the tabs on their own row below */
+  .dash-sidebar {
+    flex-wrap: wrap;
+  }
+
   .dash-nav {
-    flex: 1;
+    flex: 1 1 100%;
+    order: 3;
     flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .dash-nav-item {
+    width: auto;
+    white-space: nowrap;
   }
 
   .dash-signout {
     margin-top: 0;
+    margin-left: auto;
+  }
+
+  .dash-main {
+    min-width: 0;
   }
 
   .dash-main {
