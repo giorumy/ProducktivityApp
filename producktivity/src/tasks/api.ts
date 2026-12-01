@@ -10,6 +10,8 @@ export interface Task {
   project_id?: string;
   project_task_id?: string;
   project_title?: string;
+  /** Set by the AI when the task is created (5-50) */
+  points: number;
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {

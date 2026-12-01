@@ -17,12 +17,16 @@ import {
 } from "../projects/api";
 import { createTask, deleteTask, listTasks, updateTask, type Task as PersonalTask } from "../tasks/api";
 import { getDeadlineCountdown } from "../projects/deadline";
+import type { User } from "../auth/api";
 import FriendsPanel from "./FriendsPanel";
+import ProfilePage from "./ProfilePage";
 import "./ProjectLeaderDashboard.css";
+import TaskPoints from "../components/TaskPoints";
 
 interface ProjectLeaderDashboardProps {
   onSignOut: () => void;
   username?: string;
+  onAccountChange?: (user: User) => void;
 }
 
 const EMPTY_PROJECT: NewProject = {
@@ -32,7 +36,7 @@ const EMPTY_PROJECT: NewProject = {
   due_date: "",
 };
 
-export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectLeaderDashboardProps) {
+export default function ProjectLeaderDashboard({ onSignOut, username, onAccountChange }: ProjectLeaderDashboardProps) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<PersonalTask[]>([]);
   const [draft, setDraft] = useState(EMPTY_PROJECT);
@@ -40,7 +44,7 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
   const [error, setError] = useState("");
   const [taskError, setTaskError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<"projects" | "tasks" | "friends">("projects");
+  const [view, setView] = useState<"projects" | "friends" | "profile">("projects");
 
   useEffect(() => {
     let active = true;
@@ -178,6 +182,14 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
           >
             Friends
           </button>
+          <button
+            type="button"
+            className="projects__nav-item"
+            aria-current={view === "profile" ? "page" : undefined}
+            onClick={() => setView("profile")}
+          >
+            Profile
+          </button>
         </nav>
         <button type="button" className="projects__button projects__button--quiet projects__signout" onClick={onSignOut}>
           Sign out
@@ -252,6 +264,16 @@ export default function ProjectLeaderDashboard({ onSignOut, username }: ProjectL
           </div>
         </header>
         <FriendsPanel />
+      </main>
+
+      <main className="projects__main" hidden={view !== "profile"}>
+        <header className="projects__header">
+          <div>
+            <p className="projects__eyebrow">Project leader</p>
+            <h1 className="projects__title">Profile &amp; settings</h1>
+          </div>
+        </header>
+        {view === "profile" && <ProfilePage onAccountChange={onAccountChange} />}
       </main>
 
       <main className="projects__main" id="my-projects" hidden={view !== "projects"}>
@@ -351,6 +373,7 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
   const [memberRemovalError, setMemberRemovalError] = useState("");
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [taskDraft, setTaskDraft] = useState("");
+  const [addingTask, setAddingTask] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [taskTitleDraft, setTaskTitleDraft] = useState("");
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
@@ -431,12 +454,16 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
 
   async function submitTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (addingTask) return;
+    setAddingTask(true);
     try {
       const task = await createProjectTask(project.id, taskDraft);
       onProjectUpdate(project.id, (current) => ({ ...current, tasks: [...current.tasks, task] }));
       setTaskDraft("");
     } catch (err) {
       onError(err);
+    } finally {
+      setAddingTask(false);
     }
   }
 
@@ -739,6 +766,7 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
                       <span className="dash-check-box" aria-hidden="true" />
                       <span className="dash-item-title">{task.title}</span>
                     </label>
+                    <TaskPoints points={task.points} />
                     <div className="projects__task-actions">
                       <button type="button" className="projects__button" onClick={() => startEditingTask(task)}>
                         Edit
@@ -783,8 +811,8 @@ function ProjectCard({ project, onProjectUpdate, onProjectDelete, onError }: Pro
             placeholder="Add a task"
             onChange={(event) => setTaskDraft(event.target.value)}
           />
-          <button type="submit" className="projects__button" disabled={!taskDraft.trim()}>
-            Add task
+          <button type="submit" className="projects__button" disabled={!taskDraft.trim() || addingTask}>
+            {addingTask ? "Scoring…" : "Add task"}
           </button>
         </form>
       </div>

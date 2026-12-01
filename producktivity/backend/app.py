@@ -11,6 +11,9 @@ from pymongo import ReturnDocument
 
 from auth import auth_bp
 from friends import friends_bp
+from pets import pets_bp
+from profiles import profile_bp
+from points import DEFAULT_POINTS, estimate_points
 
 
 def create_app(database=None):
@@ -19,6 +22,11 @@ def create_app(database=None):
     if database is None:
         from db import db as database
     app.config["DB"] = database
+    # Scores new tasks with Gemini (see points.py). Tests swap in a fake.
+    app.config["POINTS_ESTIMATOR"] = estimate_points
+
+    def score_task(title):
+        return app.config["POINTS_ESTIMATOR"](title)
 
     # Let the React dev server (Vite, port 5173) call this API
     CORS(app, origins=os.getenv("FRONTEND_ORIGIN", "http://localhost:5173").split(","))
@@ -37,6 +45,8 @@ def create_app(database=None):
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(friends_bp)
+    app.register_blueprint(pets_bp)
+    app.register_blueprint(profile_bp)
 
     def authenticated_user():
         authorization = request.headers.get("Authorization", "")
@@ -68,7 +78,8 @@ def create_app(database=None):
             "description": project.get("description", ""),
             "owner_id": project["owner_id"],
             "members": members,
-            "tasks": project.get("tasks", []),
+            # Tasks made before AI scoring have no points saved
+            "tasks": [{"points": DEFAULT_POINTS, **task} for task in project.get("tasks", [])],
             "start_date": project["start_date"],
             "due_date": project["due_date"],
             "completed": project.get("completed", False),
@@ -334,6 +345,7 @@ def create_app(database=None):
             "title": title,
             "completed": False,
             "assignee_id": assignee_id,
+            "points": score_task(title)
         }
         database.projects.update_one(
             {"_id": project["_id"]},
@@ -391,6 +403,9 @@ def create_app(database=None):
             and task.get("assignee_id") != str(user["_id"])
         ):
             return {"error": "Only the assigned member can update task status"}, 403
+        # A renamed task gets re-scored, unless it's already done
+        if "title" in update and update["title"] != task["title"] and not update.get("completed", task["completed"]):
+            update["points"] = score_task(update["title"])
         task.update(update)
         task_updates = {f"tasks.$.{field}": value for field, value in update.items()}
         result = database.projects.update_one(
@@ -399,7 +414,7 @@ def create_app(database=None):
         )
         if result.matched_count == 0:
             return {"error": "Task not found"}, 404
-        return task
+        return {"points": DEFAULT_POINTS, **task}
 
     @app.delete("/api/projects/<project_id>/tasks/<task_id>")
     def delete_project_task(project_id, task_id):
@@ -441,12 +456,22 @@ def create_app(database=None):
         completed = data.get("completed", False)
         if not isinstance(completed, bool):
             return {"error": "completed must be a boolean"}, 400
+        points = score_task(title)
         result = database.tasks.insert_one({
             "title": title,
             "completed": completed,
+            "points": points,
             "owner_id": str(user["_id"]),
         })
-        return {"id": str(result.inserted_id), "title": title, "completed": completed}, 201
+        return {"id": str(result.inserted_id), "title": title, "completed": completed, "points": points}, 201
+    
+    def serialize_task(task):
+    return {
+        "id": str(task["_id"]),
+        "title": task["title"],
+        "completed": task["completed"],
+        "points": task.get("points", DEFAULT_POINTS),
+    }
 
     @app.get("/tasks")
     def list_tasks():
@@ -455,8 +480,8 @@ def create_app(database=None):
             return {"error": "Authentication required"}, 401
         user_id = str(user["_id"])
         tasks = [
-            {"id": str(t["_id"]), "title": t["title"], "completed": t["completed"]}
-            for t in database.tasks.find({"owner_id": user_id})
+            serialize_task(task)
+            for task in database.tasks.find({"owner_id": user_id})
         ]
         projects = database.projects.find({"member_ids": user_id})
         for project in projects:
@@ -466,6 +491,7 @@ def create_app(database=None):
                         "id": f"project:{project['_id']}:{task['id']}",
                         "title": task["title"],
                         "completed": task["completed"],
+                        "points": task.get("points", DEFAULT_POINTS),
                         "is_project_task": True,
                         "project_id": str(project["_id"]),
                         "project_task_id": task["id"],
@@ -535,6 +561,15 @@ def create_app(database=None):
         if object_id is None:
             return {"error": "task not found"}, 404
 
+        # A renamed task gets re-scored, unless it's already done
+        if "title" in update:
+            existing = database.tasks.find_one({"_id": object_id})
+            if existing is None:
+                return {"error": "task not found"}, 404
+            done = update.get("completed", existing["completed"])
+            if update["title"] != existing["title"] and not done:
+                update["points"] = score_task(update["title"])
+
         result = database.tasks.find_one_and_update(
             {"_id": object_id, "owner_id": str(user["_id"])},
             {"$set": update},
@@ -542,7 +577,7 @@ def create_app(database=None):
         )
         if result is None:
             return {"error": "task not found"}, 404
-        return {"id": str(result["_id"]), "title": result["title"], "completed": result["completed"]}
+        return serialize_task(result)
 
     @app.patch("/tasks/<task_id>")
     @app.put("/tasks/<task_id>")

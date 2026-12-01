@@ -1,0 +1,22 @@
+.duck {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.duck--bob {
+  transform-origin: 50% 90%;
+  animation: duck-bob 2.8s ease-in-out infinite;
+}
+
+@keyframes duck-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-4px) rotate(-1.5deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duck--bob {
+    animation: none;
+  }
+}

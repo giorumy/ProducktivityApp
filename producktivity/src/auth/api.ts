@@ -117,6 +117,11 @@ export function getSession(): AuthResponse | null {
   }
 }
 
+// After the user changes their username or email, keep the saved login in sync
+export function updateSessionUser(user: User) {
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
 export function clearSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
