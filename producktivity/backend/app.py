@@ -466,12 +466,12 @@ def create_app(database=None):
         return {"id": str(result.inserted_id), "title": title, "completed": completed, "points": points}, 201
     
     def serialize_task(task):
-    return {
-        "id": str(task["_id"]),
-        "title": task["title"],
-        "completed": task["completed"],
-        "points": task.get("points", DEFAULT_POINTS),
-    }
+        return {
+            "id": str(task["_id"]),
+            "title": task["title"],
+            "completed": task["completed"],
+            "points": task.get("points", DEFAULT_POINTS),
+        }
 
     @app.get("/tasks")
     def list_tasks():

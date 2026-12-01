@@ -129,37 +129,63 @@ def use_scores(client, scores):
     client.application.config["POINTS_ESTIMATOR"] = lambda title: scores[title]
 
 
+def create_task_session(client):
+    user = client.post("/api/auth/signup", json={
+        "username": "points_user",
+        "email": "points@example.com",
+        "password": "securepass1",
+    }).get_json()
+    return {"Authorization": f"Bearer {user['token']}"}, user["user"]["id"]
+
+
 def test_new_task_gets_ai_points(client):
     use_scores(client, {"Write lab report": 35})
-    res = client.post("/tasks", json={"title": "Write lab report"})
+    headers, _ = create_task_session(client)
+    res = client.post("/tasks", json={"title": "Write lab report"}, headers=headers)
     assert res.status_code == 201
     assert res.get_json()["points"] == 35
-    assert client.get("/tasks").get_json()[0]["points"] == 35
+    assert client.get("/tasks", headers=headers).get_json()[0]["points"] == 35
 
 
 def test_old_tasks_without_points_show_default(client):
-    client.application.config["DB"].tasks.insert_one({"title": "Old task", "completed": False})
-    assert client.get("/tasks").get_json()[0]["points"] == points.DEFAULT_POINTS
+    headers, user_id = create_task_session(client)
+    client.application.config["DB"].tasks.insert_one({
+        "title": "Old task",
+        "completed": False,
+        "owner_id": user_id,
+    })
+    assert client.get("/tasks", headers=headers).get_json()[0]["points"] == points.DEFAULT_POINTS
 
 
 def test_renaming_an_open_task_rescores_it(client):
     use_scores(client, {"Email": 5, "Write thesis chapter": 45})
-    task = client.post("/tasks", json={"title": "Email"}).get_json()
-    res = client.patch(f"/tasks/{task['id']}", json={"title": "Write thesis chapter"})
+    headers, _ = create_task_session(client)
+    task = client.post("/tasks", json={"title": "Email"}, headers=headers).get_json()
+    res = client.patch(
+        f"/tasks/{task['id']}",
+        json={"title": "Write thesis chapter"},
+        headers=headers,
+    )
     assert res.get_json()["points"] == 45
 
 
 def test_renaming_a_done_task_keeps_its_points(client):
     use_scores(client, {"Email": 5, "Write thesis chapter": 45})
-    task = client.post("/tasks", json={"title": "Email"}).get_json()
-    client.patch(f"/tasks/{task['id']}", json={"completed": True})
-    res = client.patch(f"/tasks/{task['id']}", json={"title": "Write thesis chapter"})
+    headers, _ = create_task_session(client)
+    task = client.post("/tasks", json={"title": "Email"}, headers=headers).get_json()
+    client.patch(f"/tasks/{task['id']}", json={"completed": True}, headers=headers)
+    res = client.patch(
+        f"/tasks/{task['id']}",
+        json={"title": "Write thesis chapter"},
+        headers=headers,
+    )
     assert res.get_json()["points"] == 5
 
 
 def test_client_cannot_choose_points(client):
     use_scores(client, {"Nap": 5})
-    res = client.post("/tasks", json={"title": "Nap", "points": 50})
+    headers, _ = create_task_session(client)
+    res = client.post("/tasks", json={"title": "Nap", "points": 50}, headers=headers)
     assert res.get_json()["points"] == 5
 
 
