@@ -55,7 +55,7 @@ def test_project_leader_can_add_member_and_member_can_complete_tasks(client):
 
     task_response = client.post(
         f"/api/projects/{project['id']}/tasks",
-        json={"title": "Prepare release notes"},
+        json={"title": "Prepare release notes", "assignee_id": member["user"]["id"]},
         headers=auth(leader["token"]),
     )
     assert task_response.status_code == 201
@@ -124,6 +124,171 @@ def test_project_leader_can_add_member_and_member_can_complete_tasks(client):
         headers=auth(leader["token"]),
     )
     assert remove_owner.status_code == 400
+
+
+def test_assigned_project_task_is_personal_and_completion_stays_in_sync(client):
+    leader = signup(client, "assign_leader", "assign-leader@example.com", "project_leader")
+    assignee = signup(client, "assigned_user", "assigned@example.com")
+    other_member = signup(client, "other_member", "other-member@example.com")
+    outsider = signup(client, "unrelated_user", "unrelated@example.com")
+
+    project = client.post(
+        "/api/projects",
+        json={
+            "title": "Launch Plan",
+            "description": "",
+            "start_date": "2026-03-01",
+            "due_date": "2026-03-15",
+        },
+        headers=auth(leader["token"]),
+    ).get_json()
+    for member in (assignee, other_member):
+        response = client.post(
+            f"/api/projects/{project['id']}/members",
+            json={"username_or_email": member["user"]["username"]},
+            headers=auth(leader["token"]),
+        )
+        assert response.status_code == 200
+
+    invalid_assignee = client.post(
+        f"/api/projects/{project['id']}/tasks",
+        json={"title": "Invalid assignment", "assignee_id": outsider["user"]["id"]},
+        headers=auth(leader["token"]),
+    )
+    assert invalid_assignee.status_code == 400
+
+    created = client.post(
+        f"/api/projects/{project['id']}/tasks",
+        json={"title": "Prepare launch", "assignee_id": assignee["user"]["id"]},
+        headers=auth(leader["token"]),
+    )
+    assert created.status_code == 201
+    project_task = created.get_json()
+    linked_id = f"project:{project['id']}:{project_task['id']}"
+    assert client.patch(
+        f"/api/projects/{project['id']}/tasks/{project_task['id']}",
+        json={"assignee_id": other_member["user"]["id"]},
+        headers=auth(assignee["token"]),
+    ).status_code == 403
+    assert client.patch(
+        f"/api/projects/{project['id']}/tasks/{project_task['id']}",
+        json={"assignee_id": outsider["user"]["id"]},
+        headers=auth(leader["token"]),
+    ).status_code == 400
+
+    assert len(client.get("/api/projects", headers=auth(other_member["token"])).get_json()[0]["tasks"]) == 1
+    assert [task["id"] for task in client.get("/tasks", headers=auth(assignee["token"])).get_json()] == [linked_id]
+    assert client.get("/tasks", headers=auth(other_member["token"])).get_json() == []
+    assert client.get("/tasks", headers=auth(outsider["token"])).get_json() == []
+
+    unassigned_task = client.post(
+        f"/api/projects/{project['id']}/tasks",
+        json={"title": "Unassigned task"},
+        headers=auth(leader["token"]),
+    ).get_json()
+    assert client.patch(
+        f"/api/projects/{project['id']}/tasks/{unassigned_task['id']}",
+        json={"completed": True},
+        headers=auth(other_member["token"]),
+    ).status_code == 403
+
+    leader_task = client.post(
+        f"/api/projects/{project['id']}/tasks",
+        json={"title": "Leader task", "assignee_id": leader["user"]["id"]},
+        headers=auth(leader["token"]),
+    ).get_json()
+    leader_task_id = f"project:{project['id']}:{leader_task['id']}"
+    assert [task["id"] for task in client.get("/tasks", headers=auth(leader["token"])).get_json()] == [
+        leader_task_id,
+    ]
+
+    linked_update = client.patch(
+        f"/tasks/{linked_id}",
+        json={"completed": True},
+        headers=auth(assignee["token"]),
+    )
+    assert linked_update.status_code == 200
+    assert linked_update.get_json()["completed"] is True
+    listed_task = client.get("/tasks", headers=auth(assignee["token"])).get_json()[0]
+    assert listed_task["completed"] is True
+    assert client.get("/api/projects", headers=auth(assignee["token"])).get_json()[0]["tasks"][0]["completed"] is True
+
+    shared_update = client.patch(
+        f"/api/projects/{project['id']}/tasks/{project_task['id']}",
+        json={"completed": False},
+        headers=auth(other_member["token"]),
+    )
+    assert shared_update.status_code == 403
+    assert client.get("/tasks", headers=auth(assignee["token"])).get_json()[0]["completed"] is True
+
+    assigned_project_update = client.patch(
+        f"/api/projects/{project['id']}/tasks/{project_task['id']}",
+        json={"completed": False},
+        headers=auth(assignee["token"]),
+    )
+    assert assigned_project_update.status_code == 200
+    assert client.get("/tasks", headers=auth(assignee["token"])).get_json()[0]["completed"] is False
+
+    assert client.delete(f"/tasks/{linked_id}", headers=auth(assignee["token"])).status_code == 403
+    assert client.patch(
+        f"/tasks/{linked_id}",
+        json={"title": "Rename from personal list"},
+        headers=auth(assignee["token"]),
+    ).status_code == 403
+    assert client.delete(
+        f"/api/projects/{project['id']}/tasks/{leader_task['id']}",
+        headers=auth(leader["token"]),
+    ).status_code == 200
+    assert client.get("/tasks", headers=auth(leader["token"])).get_json() == []
+
+    reassigned = client.patch(
+        f"/api/projects/{project['id']}/tasks/{project_task['id']}",
+        json={"assignee_id": other_member["user"]["id"]},
+        headers=auth(leader["token"]),
+    )
+    assert reassigned.status_code == 200
+    task_to_delete = client.post(
+        f"/api/projects/{project['id']}/tasks",
+        json={"title": "Assigned then deleted", "assignee_id": other_member["user"]["id"]},
+        headers=auth(leader["token"]),
+    ).get_json()
+    assert len(client.get("/tasks", headers=auth(other_member["token"])).get_json()) == 2
+    assert client.delete(
+        f"/api/projects/{project['id']}/tasks/{task_to_delete['id']}",
+        headers=auth(leader["token"]),
+    ).status_code == 200
+    assert client.get("/tasks", headers=auth(other_member["token"])).get_json()[0]["id"] == linked_id
+    assert client.get("/tasks", headers=auth(assignee["token"])).get_json() == []
+    assert client.get("/tasks", headers=auth(other_member["token"])).get_json()[0]["id"] == linked_id
+
+    unassigned = client.patch(
+        f"/api/projects/{project['id']}/tasks/{project_task['id']}",
+        json={"assignee_id": None},
+        headers=auth(leader["token"]),
+    )
+    assert unassigned.status_code == 200
+    assert client.get("/tasks", headers=auth(other_member["token"])).get_json() == []
+
+    reassigned = client.patch(
+        f"/api/projects/{project['id']}/tasks/{project_task['id']}",
+        json={"assignee_id": other_member["user"]["id"]},
+        headers=auth(leader["token"]),
+    )
+    assert reassigned.status_code == 200
+    removed = client.delete(
+        f"/api/projects/{project['id']}/members/{other_member['user']['id']}",
+        headers=auth(leader["token"]),
+    )
+    assert removed.status_code == 200
+    assert removed.get_json()["tasks"][0].get("assignee_id") is None
+    assert client.get("/tasks", headers=auth(other_member["token"])).get_json() == []
+
+    deleted = client.delete(
+        f"/api/projects/{project['id']}/tasks/{project_task['id']}",
+        headers=auth(leader["token"]),
+    )
+    assert deleted.status_code == 200
+    assert client.get("/tasks", headers=auth(assignee["token"])).get_json() == []
 
 
 def test_project_api_requires_auth_and_rejects_invalid_timeline(client):

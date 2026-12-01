@@ -6,6 +6,7 @@ export interface ProjectTask {
   id: string;
   title: string;
   completed: boolean;
+  assignee_id?: string | null;
   /** Set by the AI when the task is created (5-50) */
   points?: number;
 }
@@ -97,7 +98,7 @@ export function createProjectTask(projectId: string, title: string): Promise<Pro
 export function updateProjectTask(
   projectId: string,
   taskId: string,
-  fields: Partial<Pick<ProjectTask, "title" | "completed">>,
+  fields: Partial<Pick<ProjectTask, "title" | "completed" | "assignee_id">>,
 ): Promise<ProjectTask> {
   return request<ProjectTask>(
     `/api/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,

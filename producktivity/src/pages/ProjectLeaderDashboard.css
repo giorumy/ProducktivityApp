@@ -168,6 +168,25 @@
   font: inherit;
 }
 
+.projects__task-assignee {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0 2.25rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.projects__task-assignee select {
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--shallows);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+}
+
 .projects__form textarea {
   resize: vertical;
 }

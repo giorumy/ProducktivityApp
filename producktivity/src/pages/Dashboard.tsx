@@ -3,7 +3,7 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { createTask, deleteTask, listTasks, updateTask } from "../tasks/api";
 import { listProjects, updateProjectTask, type Project, type ProjectTask } from "../projects/api";
 import { getDeadlineCountdown } from "../projects/deadline";
-import type { User, UserRole } from "../auth/api";
+import { getSession, type User, type UserRole } from "../auth/api";
 import ProjectLeaderDashboard from "./ProjectLeaderDashboard";
 import FriendsPanel from "./FriendsPanel";
 import ProfilePage from "./ProfilePage";
@@ -15,6 +15,10 @@ export interface Task {
   id: string;
   title: string;
   completed: boolean;
+  is_project_task?: boolean;
+  project_id?: string;
+  project_task_id?: string;
+  project_title?: string;
   points?: number;
 }
 
@@ -68,6 +72,7 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
   const [activeTab, setActiveTab] = useState<DashboardTab>("tasks");
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [projects, setProjects] = useState<Project[]>([]);
+  const currentUserId = getSession()?.user.id ?? null;
   const [tasksLoaded, setTasksLoaded] = useState(false);
   const [projectError, setProjectError] = useState("");
   const [draft, setDraft] = useState("");
@@ -149,9 +154,22 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
     if (!task) return;
     const completed = !task.completed;
     setTasks((prev) => prev.map((item) => (item.id === id ? { ...item, completed } : item)));
-    updateTask(id, { completed }).catch(() => {
-      setTasks((prev) => prev.map((item) => (item.id === id ? { ...item, completed: task.completed } : item)));
-    });
+    updateTask(id, { completed })
+      .then(() => {
+        if (task.is_project_task && task.project_id && task.project_task_id) {
+          setProjects((current) => current.map((project) => project.id === task.project_id
+            ? {
+              ...project,
+              tasks: project.tasks.map((item) => item.id === task.project_task_id
+                ? { ...item, completed }
+                : item),
+            }
+            : project));
+        }
+      })
+      .catch(() => {
+        setTasks((prev) => prev.map((item) => (item.id === id ? { ...item, completed: task.completed } : item)));
+      });
   }
 
   function startEdit(task: Task) {
@@ -218,6 +236,11 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
       setProjects((current) => current.map((project) => project.id === projectId
         ? { ...project, tasks: project.tasks.map((item) => item.id === updated.id ? updated : item) }
         : project));
+      setTasks((current) => current.map((item) => (
+        item.is_project_task && item.project_id === projectId && item.project_task_id === updated.id
+          ? { ...item, completed: updated.completed }
+          : item
+      )));
     } catch (err) {
       setProjectError(err instanceof Error ? err.message : "Unable to update the project task.");
     }
@@ -379,20 +402,50 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
                       <p className="dash-empty">No tasks in this project yet.</p>
                     ) : (
                       <ul className="dash-project-tasks">
-                        {project.tasks.map((task) => (
-                          <li key={task.id} data-done={task.completed}>
-                            <label className="dash-check">
-                              <input
-                                type="checkbox"
-                                checked={task.completed}
-                                onChange={(event) => void toggleProjectTask(project.id, task, event.target.checked)}
-                              />
-                              <span className="dash-check-box" aria-hidden="true" />
-                              <span className="dash-item-title">{task.title}</span>
-                            </label>
-                            <TaskPoints points={task.points} />
-                          </li>
-                        ))}
+                        {project.tasks.map((task) => {
+  const assignee = project.members.find(
+    (member) => member.id === task.assignee_id
+  );
+
+  const canChangeStatus = task.assignee_id === currentUserId;
+
+  return (
+    <li key={task.id} data-done={task.completed}>
+      <label
+        className={
+          canChangeStatus
+            ? "dash-check"
+            : "dash-check dash-check--disabled"
+        }
+      >
+        <input
+          type="checkbox"
+          checked={task.completed}
+          disabled={!canChangeStatus}
+          aria-label={
+            assignee
+              ? `${task.title}, assigned to ${assignee.username}`
+              : `${task.title}, unassigned`
+          }
+          onChange={(event) =>
+            void toggleProjectTask(
+              project.id,
+              task,
+              event.target.checked
+            )
+          }
+        />
+        <span className="dash-check-box" aria-hidden="true" />
+        <span className="dash-item-title">{task.title}</span>
+        <span className="dash-item-assignee">
+          Assigned to: {assignee?.username ?? "Unassigned"}
+        </span>
+      </label>
+
+      <TaskPoints points={task.points} />
+    </li>
+  );
+})}
                       </ul>
                     )}
                   </li>
@@ -494,26 +547,32 @@ function TasksDashboard({ onSignOut, username, initialTasks = [], onAccountChang
                           />
                           <span className="dash-check-box" aria-hidden="true" />
                           <span className="dash-item-title">{task.title}</span>
+                          {task.is_project_task && task.project_title && (
+                            <span className="dash-item-project">Project: {task.project_title}</span>
+                          )}
                         </label>
                         <TaskPoints points={task.points} />
-                        <div style={{ display: "flex", gap: "4px" }}>
-                          <button
-                            type="button"
-                            className="dash-btn dash-btn-quiet"
-                            onClick={() => startEdit(task)}
-                            aria-label={`Edit ${task.title}`}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="dash-btn dash-btn-quiet"
-                            onClick={() => removeTask(task.id)}
-                            aria-label={`Delete ${task.title}`}
-                          >
-                            Delete
-                          </button>
-                        </div>
+
+                        {!task.is_project_task && (
+                          <div style={{ display: "flex", gap: "4px" }}>
+                            <button
+                              type="button"
+                              className="dash-btn dash-btn-quiet"
+                              onClick={() => startEdit(task)}
+                              aria-label={`Edit ${task.title}`}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="dash-btn dash-btn-quiet"
+                              onClick={() => removeTask(task.id)}
+                              aria-label={`Delete ${task.title}`}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        )}
                       </>
                     )}
                   </li>
